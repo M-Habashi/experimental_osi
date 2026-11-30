@@ -60,7 +60,7 @@ hs = struct( ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp3_3.mat'), ...
     'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
-    'intensity_factor', 12, ...   % Earthquake acceleration multiplier.
+    'intensity_factor', 3.5, ...    % El Centro acceleration multiplier for sp3_r_1.
     'time_scale_factor', 20.0, ...  % >1 stretches earthquake time; dt is unchanged.
     'force_sign', 1.0, ...         % Use -1 only if force calibration requires it.
     'structural_model', 'bilinear_hinges', ... % 'linear' or 'bilinear_hinges'.
@@ -274,13 +274,14 @@ end
 tg = connect_speedgoat_target;
 fileLogRunCountBefore = height(list(tg.FileLog));
 load_system(model);
-osi_gain_enable_parameter = Simulink.Parameter(0);
+osi_gain_enable_parameter = Simulink.Parameter(1); % Active OSI for sp3_r_1.
 osi_gain_enable_parameter.CoderInfo.StorageClass = 'ExportedGlobal';
 assignin(get_param(model, 'ModelWorkspace'), ...
     'osi_gain_enable_initial', osi_gain_enable_parameter);
 open_system(model);
 disp('*** Run the Simulink model ***')
-disp('*** Click on "Run on Target" button under the "REAL-TIME" tab ***') 
+disp('*** Click on "Run on Target" button under the "REAL-TIME" tab ***')
+disp('*** sp3_r_1: While paused, zero measurements, enable the controller, then resume signal 7 ***')
 disp('*** Once simulation is complete hit the space-bar to continue ***')
 pause
 
