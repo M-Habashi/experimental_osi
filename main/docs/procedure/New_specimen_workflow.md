@@ -83,6 +83,8 @@ Update the `hs` struct:
 - `robin_specimen_file` -> the new specimen file.
 - `robin_pretest_file` -> the pretest (under `saved_results/tests`),
   `robin_pretest_window`, `robin_pretest_gain` = 1.
+- `robin_admitted` -> the tangent range [N/m] used in step 5 (`admitted` of
+  `prepare_robin_test`); [] = 0 to 1.3 k0.
 - Conventional test: `robin_enable` = 0. Robin tests: `robin_enable` = 1,
   `robin_design` = `'fixed'` or `'adaptive'`, and `robin_ratio` = r of the
   sweep case ([] = the designed operator; `'fixed'` with 0 = conventional

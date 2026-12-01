@@ -48,34 +48,36 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'testing_OSI';
+test_type = 'sp5_id_g1_post';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
 % Match the active earthquake portion of 20261120_1555_testing_OSI.mat.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
-    'fem', 'fem_sp3_1o_roller.mat'), ...
+    'fem', 'fem_sp5_g1_roller.mat'), ...
     'exp_tf_file', fullfile(projectFolder, 'saved_results', ...
-    'exp_tf', 'tf_sp4_20261116_130910.mat'), ...
+    'exp_tf', 'tf_sp5_g1_20261130_164320.mat'), ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
     'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
     'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
-    'command_gain', 2.0, ...      % Logged cd_gain once the earthquake was unpaused.
+    'command_gain', 1.0, ...      % Logged cd_gain once the earthquake was unpaused.
     'force_sign', 1.0, ...         % Use -1 only if force calibration requires it.
     'structural_model', 'linear', ... % 'linear' or 'bilinear_hinges'.
-    'robin_enable', 1, ...         % 1 = Robin-Dirichlet HS block (step_HS_robin).
-    'robin_specimen_file', 'sp4.mat', ...
+    'robin_enable', 0, ...         % 1 = Robin-Dirichlet HS block (step_HS_robin).
+    'robin_specimen_file', 'sp5_g1.mat', ...
     'robin_override', struct('eta_M', 0, 'eta_C', 0, 'eta_K', 0.9323, ...
     'adapt_M', false, 'adapt_K', true), ...
     ... % Robin operator designed from a pretest (design_robin_fixed/adaptive).
     ... % The pretest is a white-noise test on dd with the specimen attached;
     ... % exp_tf_file must then be the sys_id model fitted to that pretest.
-    'robin_pretest_file', '', ...  % '' keeps robin_override.
-    'robin_pretest_window', [], ... % [t0 t1] s of its stationary part; [] = all.
+    'robin_pretest_file', fullfile(projectFolder, 'saved_results', 'tests', ...
+    '20261130', '20261130_1635_sp5_id_g1.mat'), ... % '' keeps robin_override.
+    'robin_pretest_window', [60 215], ... % [t0 t1] s of its stationary part; [] = all.
     'robin_pretest_gain', 1.0, ... % Command gain during the pretest.
+    'robin_admitted', [5.09e6 8.82e6], ... % Admitted tangent range [N/m]; [] = [0 1.3]*k0.
     'robin_design', 'adaptive', ... % 'fixed' or 'adaptive' designed operator.
     'robin_ratio', [], ...         % Sweep case (design_robin_sweep): K_R/k0 of 'fixed'
     ...                            % (0 = conventional) or K_cal*eta_K/k0 of 'adaptive';
@@ -260,7 +262,7 @@ if ~isempty(hs.robin_pretest_file)
     robin_ns = robin_nominal_state(pretest_record, ...
         exp_tf_model.parametric_identification.identified_params, hs_robin, ...
         struct('num', phase_lead_num, 'den', phase_lead_den), hs.command_gain);
-    sweep_opts = struct('estimates', []);
+    sweep_opts = struct('estimates', [], 'admitted', hs.robin_admitted);
     if ~isempty(hs.robin_ratio)
         [sweep_opts.ratios, sweep_opts.adaptive_ratios] = deal(hs.robin_ratio);
     end
