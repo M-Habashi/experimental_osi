@@ -23,7 +23,7 @@ end
 load_system(model_file);
 sg = [model '/Signal Generation'];
 cs = [model '/columnSetup'];
-assert(isempty(find_system(sg, 'SearchDepth', 1, 'Name', 'HS MR line')), ...
+assert(isempty(find_system(sg, 'SearchDepth', 1, 'Name', 'HS MR interface')), ...
     'The dual-rate HS blocks are already in the model.')
 
 add_block('simulink/Signal Routing/Goto', [cs '/Goto hs_k_hat'], ...
@@ -32,8 +32,8 @@ add_block('simulink/Signal Routing/Goto', [cs '/Goto hs_k_hat'], ...
 add_line(cs, 'Online TSE Estimator/3', 'Goto hs_k_hat/1', 'autorouting', 'on');
 
 hs_multirate_blocks(sg, 640, 1580);
-add_line(sg, 'fm/1', 'HS MR line/1', 'autorouting', 'on');
-add_line(sg, 'From dd_pause_enable hs/1', 'HS MR line/2', 'autorouting', 'on');
+add_line(sg, 'fm/1', 'HS MR interface/1', 'autorouting', 'on');
+add_line(sg, 'From dd_pause_enable hs/1', 'HS MR interface/2', 'autorouting', 'on');
 add_block('simulink/Signal Routing/From', [sg '/From hs_k_hat mr'], ...
     'GotoTag', 'hs_k_hat', 'Position', [760 1760 870 1780]);
 add_line(sg, 'From hs_k_hat mr/1', 'HS MR mux/3', 'autorouting', 'on');
@@ -50,7 +50,7 @@ hs_ports = get_param([sg '/Hybrid Simulation'], 'PortHandles');
 hs_line = get_param(hs_ports.Outport, 'Line');
 destinations = get_param(hs_line, 'DstPortHandle');
 delete_line(hs_line);
-add_line(sg, 'HS MR line/1', [sw '/1'], 'autorouting', 'on');
+add_line(sg, 'HS MR interface/1', [sw '/1'], 'autorouting', 'on');
 add_line(sg, 'hs_mr_enable/1', [sw '/2'], 'autorouting', 'on');
 add_line(sg, 'Hybrid Simulation/1', [sw '/3'], 'autorouting', 'on');
 sw_ports = get_param([sg '/' sw], 'PortHandles');

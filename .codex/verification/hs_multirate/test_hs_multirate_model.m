@@ -27,10 +27,10 @@ add_block('simulink/Sources/Constant', [model '/k_hat'], 'Value', '0', ...
     'SampleTime', 'hs_mr.dt', 'Position', [400 250 480 280]);
 add_block('simulink/Sinks/To Workspace', [model '/dd'], 'VariableName', 'dd', ...
     'SaveFormat', 'Array', 'Position', [560 30 640 60]);
-add_line(model, 'fm/1', 'HS MR line/1', 'autorouting', 'on');
-add_line(model, 'pause_enable/1', 'HS MR line/2', 'autorouting', 'on');
+add_line(model, 'fm/1', 'HS MR interface/1', 'autorouting', 'on');
+add_line(model, 'pause_enable/1', 'HS MR interface/2', 'autorouting', 'on');
 add_line(model, 'k_hat/1', 'HS MR mux/3', 'autorouting', 'on');
-add_line(model, 'HS MR line/1', 'dd/1', 'autorouting', 'on');
+add_line(model, 'HS MR interface/1', 'dd/1', 'autorouting', 'on');
 out = sim(model);
 dd = replay_hs_multirate(hs_mr, fm, 0);
 e = max(abs(out.dd(:) - dd));

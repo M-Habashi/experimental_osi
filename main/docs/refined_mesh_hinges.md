@@ -5,8 +5,8 @@ every 2048 Hz sample, and an implementation that integrates it at a lower, state
 Speedgoat; `main_ColumnSetup.m` and the Simulink model are not changed.
 
 Terms used below: *fine time step* = the 2048 Hz sample; *solver period* = the period of the slow task that advances the
-frame (`tick` samples in the code); *coarse time step* = the interval one solve integrates, a whole number of solver periods
-(`L`); *active-set iteration* = one linear solve of the return mapping of the hinges (`passes` per period); *condensed
+frame (`period` samples in the code); *coarse time step* = the interval one solve integrates, a whole number of solver periods
+(`L`); *active-set iteration* = one linear solve of the return mapping of the hinges (`iterations` per period); *condensed
 interface equation* = the static condensation of the massless degrees of freedom, which gives the command `dd`.
 
 ## Files of this branch
@@ -15,10 +15,10 @@ interface equation* = the static condensation of the massless degrees of freedom
 |---|---|
 | `control_and_HS/d_HS/utils_HS/hs_refined_member_model.m` | `sp2_member_model` with every member divided into `n_sub` elements. Interior DOFs are appended after the 20 DOFs of the saved FEM, so `fem.assembly` indices stay valid. One candidate hinge per node; the hardening modulus stays that of the whole member. |
 | `control_and_HS/d_HS/utils_HS/prepare_hs_nonlinear.m` | Optional fifth argument `n_sub` (default 1: unchanged output). Optional field `hs.hinge_strength`: strength reduction factor on My and Mp of every hinge (absent: unchanged). |
-| `control_and_HS/d_HS/utils_HS/hs_interface_line.m` | Coefficients of the condensed interface equation `dd = 1000*(-cF*fm + cp*p - cf*x_floors)`. |
-| `utils_HS/prepare_hs_multirate.m` | `hs_mr`: operators for coarse time steps of 1..`max_blocks` solver periods, the coefficients above, the stability guard. |
-| `utils_HS/hs_multirate_line.m` | Base-rate task. `dd` from the condensed interface equation with the `fm` of the sample, the floor states of the last published solve extrapolated by a second-order Taylor predictor, and its plastic rotations held. Accumulates `fm` and the sample count for the solver. |
-| `utils_HS/hs_multirate_solve.m`, `hs_multirate_state.m` | Slow-rate task. Starts a coarse time step over the periods since the state time with their mean `fm`, or continues it: at most `passes` active-set iterations per period, so a yielding solve extends over several periods and the next coarse step is longer. |
+| `control_and_HS/d_HS/utils_HS/hs_condensed_interface.m` | Coefficients of the condensed interface equation `dd = 1000*(-cF*fm + cp*p - cf*x_floors)`. |
+| `utils_HS/prepare_hs_multirate.m` | `hs_mr`: operators for coarse time steps of 1..`max_periods` solver periods, the coefficients above, the stability guard. |
+| `utils_HS/hs_multirate_interface.m` | Base-rate task. `dd` from the condensed interface equation with the `fm` of the sample, the floor states of the last published solve extrapolated by a second-order Taylor predictor, and its plastic rotations held. Accumulates `fm` and the sample count for the solver. |
+| `utils_HS/hs_multirate_solve.m`, `hs_multirate_state.m` | Slow-rate task. Starts a coarse time step over the periods since the state time with their mean `fm`, or continues it: at most `iterations` active-set iterations per period, so a yielding solve extends over several periods and the next coarse step is longer. |
 | `utils_HS/replay_hs_multirate.m` | Offline replay with the data-transfer timing of the model. |
 | `d_HS/hs_multirate_blocks.m` | Builds the two MATLAB Function blocks, the mux and the two deterministic rate transitions in a system. |
 | `d_HS/add_hs_multirate_block.m` | Installer for `model_ColumnSetup_00` (R2020b), in the pattern of `add_hs_robin_block.m`. **Not run.** |
@@ -72,7 +72,7 @@ desktop (interpreted MATLAB, shortest of 3 replays), not target times.
 
 Timing. The solver reads the base-rate values of the same sample; the base-rate task sees the solver output one solver period
 later (deterministic rate transitions). A solve completed within its period is therefore used 1 to 2 periods after the time
-it belongs to. No period is overrun as long as one elastic trial step plus `passes` active-set iterations fit a solver period.
+it belongs to. No period is overrun as long as one elastic trial step plus `iterations` active-set iterations fit a solver period.
 
 Counting of samples. The base-rate task starts and stops counting only after a sample at which the solver runs, so every
 coarse step integrates whole solver periods, also after a pause. The very first sample is not integrated (the frame and its
@@ -80,7 +80,7 @@ earthquake clock start one sample later than in `step_HS_nonlinear`). On pause `
 
 Stability guard. A coarse step of `L` periods started with `k_hat > hs_mr.k_adm(L)` counts as a violation; `guard_count` (8)
 in a row latch `ok = 0`, and the base-rate task holds `dd`. An active-set failure, a solve that cannot complete within
-`max_blocks` periods, or a coarse step longer than that latch it as well. Unlike `step_HS_nonlinear`, a failure is latched
+`max_periods` periods, or a coarse step longer than that latch it as well. Unlike `step_HS_nonlinear`, a failure is latched
 and not retried. `k_hat` is the stiffness of the Online TSE Estimator; because the largest tangent stiffness governs
 stability (below), `k_adm` should be set relative to the pre-test stiffness.
 
@@ -130,7 +130,7 @@ loop unstable. Conventional coupling, specimen of constant stiffness k, in ms:
 - Up to 16 samples the margin depends on the specimen stiffness and hardly on the coarse step.
 - Every periodic sequence of up to 3 coarse steps of at most 16 samples is stable for k = 0.5 to 2 k0 (584 sequences per
   stiffness). With coarse steps up to 48 samples some switching sequences are less stable than any of their steps alone.
-  Coarse steps should therefore stay within 16 samples (`max_blocks*tick <= 16`).
+  Coarse steps should therefore stay within 16 samples (`max_periods*period <= 16`).
 - Nonlinear specimen: the margin is evaluated at the tangent stiffness. With the Bouc-Wen model identified for SP5 the largest
   tangent stiffness is 1.02 k0, which gives 18 ms; the nonlinear simulation with that model becomes unstable between 15 and
   20 ms of added delay (12 ms against 10 to 15 ms for a model 1.5 times as stiff).
@@ -142,5 +142,5 @@ loop unstable. Conventional coupling, specimen of constant stiffness k, in ms:
 - `add_hs_multirate_block.m` was not run: the lab model needs R2020b and must not be saved from a newer release.
 - Code generation for the target (slrealtime) was not tried; the MATLAB Function blocks only compiled for desktop simulation.
 - `main_ColumnSetup.m` (lines above).
-- Target timing of an elastic trial step and of one active-set iteration, which sets `tick` and `passes`.
+- Target timing of an elastic trial step and of one active-set iteration, which sets `period` and `iterations`.
 - The elastic hinge screening tools (`elastic_hs_hinges`, users of `sp2_member_model`) still report against the design strength.

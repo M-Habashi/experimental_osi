@@ -1,5 +1,5 @@
-function [dd, fm_sum, n, state] = hs_multirate_line(fm, pause_enable, pub, mr, state)
-%HS_MULTIRATE_LINE Base-rate part of the dual-rate plastic-hinge HS.
+function [dd, fm_sum, n, state] = hs_multirate_interface(fm, pause_enable, pub, mr, state)
+%HS_MULTIRATE_INTERFACE Base-rate part of the dual-rate plastic-hinge HS.
 % Every sample: dd [mm] from the condensed interface equation (static
 % condensation of the massless DOFs) with the fm of this sample, the floor
 % states of the last published solve extrapolated by a second-order Taylor
@@ -13,7 +13,7 @@ function [dd, fm_sum, n, state] = hs_multirate_line(fm, pause_enable, pub, mr, s
 % count stops. state = [fm_sum; n; dd; base samples since start; counting].
 %#codegen
 nf = numel(mr.cf);                          % from a size, so it is a constant for code generation
-solver_sample = mod(state(4), mr.tick) == 0;
+solver_sample = mod(state(4), mr.period) == 0;
 state(4) = state(4) + 1;
 if state(5) ~= 0 && pub(3*nf+3) ~= 0
     state(1) = state(1) + fm;

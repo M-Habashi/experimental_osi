@@ -1,5 +1,5 @@
-function [cF, cp, cf] = hs_interface_line(cfg)
-%HS_INTERFACE_LINE Static line of the massless DOFs of a 'num' configuration.
+function [cF, cp, cf] = hs_condensed_interface(cfg)
+%HS_CONDENSED_INTERFACE Condensed interface equation (static condensation of the massless DOFs) of a 'num' configuration.
 %   dd [mm] = 1000*(-cF*fm + cp*p - cf*x_floors)
 % with fm [N], plastic rotations p [rad] and floor displacements x_floors [m].
 % It holds after every step of step_HS_nonlinear. Evaluated every sample with

@@ -1,16 +1,16 @@
 function [pub, st] = hs_multirate_solve(fm_sum, n, k_hat, mr, st)
 %HS_MULTIRATE_SOLVE Slow-rate part of the dual-rate plastic-hinge HS.
-% One call per solver period (mr.tick base samples). Idle: start a coarse time
+% One call per solver period (mr.period base samples). Idle: start a coarse time
 % step over the L periods since the state time, with the mean fm of those
-% samples. Busy: continue the return mapping, at most mr.passes active-set
+% samples. Busy: continue the return mapping, at most mr.iterations active-set
 % iterations per call; when it has converged the state moves to the end of
 % its coarse step. Same Newmark step, hinge law and active set as
-% step_HS_nonlinear. The first base sample is not integrated (the line starts
+% step_HS_nonlinear. The first base sample is not integrated (the interface task starts
 % counting after it), so the frame and its clock start one sample later.
 % pub = [x_floors; v_floors; a_floors; cp*p; state sample count; ok; L;
-% iterations], published for hs_multirate_line behind a rate transition.
-% ok = 0 (latched, the line holds dd): active-set failure, a solve that
-% cannot finish within mr.max_blocks periods, a coarse step longer than that,
+% iterations], published for hs_multirate_interface behind a rate transition.
+% ok = 0 (latched, the interface task holds dd): active-set failure, a solve that
+% cannot finish within mr.max_periods periods, a coarse step longer than that,
 % or mr.guard_count starts in a row with k_hat above mr.k_adm(L) (a k_hat
 % that is not a number counts when k_adm is finite). st.T < 0 marks the first
 % call; build st with hs_multirate_state(mr).
@@ -24,14 +24,14 @@ if st.T < 0                                  % first call: the state time is the
     st.tau = n*mr.dt/mr.time_scale_factor;
 end
 if st.ok ~= 0 && st.busy == 0 && st.T >= 0
-    L = round((n - st.T)/mr.tick);
-    if L > mr.max_blocks
+    L = round((n - st.T)/mr.period);
+    if L > mr.max_periods
         st.ok = 0;
     elseif L >= 1
         st.violations = (st.violations + 1)*double(isfinite(mr.k_adm(L)) && ~(k_hat <= mr.k_adm(L)));
         if st.violations >= mr.guard_count, st.ok = 0; end
         c = mr.newmark(L, :);
-        st.tau_end = st.tau + L*mr.tick*mr.dt/mr.time_scale_factor;
+        st.tau_end = st.tau + L*mr.period*mr.dt/mr.time_scale_factor;
         [ag, st.record_end] = groundAcceleration(mr.time, mr.ag, st.tau_end, st.record_index);
         fm = (fm_sum - st.fm_sum)/(n - st.T);
         rhs = mr.g*ag + mr.f*(mr.force_sign*fm) ...
@@ -53,7 +53,7 @@ if st.ok ~= 0 && st.busy ~= 0
     dp = zeros(nh, 1);
     done = st.it == 0 && ~any(st.active);
     used = 0;
-    while ~done && used < mr.passes && st.it < min(mr.max_iter, mr.max_blocks*mr.passes)
+    while ~done && used < mr.iterations && st.it < min(mr.max_iter, mr.max_periods*mr.iterations)
         used = used + 1;
         st.it = st.it + 1;
         active = st.active;
@@ -75,7 +75,7 @@ if st.ok ~= 0 && st.busy ~= 0
     end
     if done
         c = mr.newmark(L, :);
-        h = L*mr.tick*mr.dt;
+        h = L*mr.period*mr.dt;
         x_next = st.trial + mr.Q(:, :, L)*dp;
         a_next = c(1)*(x_next - st.x) - c(3)*st.v - c(4)*st.a;
         st.v = st.v + h*(0.5*st.a + 0.5*a_next);
@@ -89,7 +89,7 @@ if st.ok ~= 0 && st.busy ~= 0
         st.busy = 0;
         st.pub(1:3*nf+2) = [st.x(1:nf); st.v(1:nf); st.a(1:nf); mr.cp*st.p; st.T];
         st.pub(3*nf+4:3*nf+5) = [L; st.it];
-    elseif st.it >= min(mr.max_iter, mr.max_blocks*mr.passes)
+    elseif st.it >= min(mr.max_iter, mr.max_periods*mr.iterations)
         st.ok = 0;
     end
 end
