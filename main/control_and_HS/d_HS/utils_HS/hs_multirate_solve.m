@@ -11,9 +11,11 @@ function [pub, st] = hs_multirate_solve(fm_sum, n, k_hat, mr, st)
 % iterations], published for hs_multirate_interface behind a rate transition.
 % ok = 0 (latched, the interface task holds dd): active-set failure, a solve that
 % cannot finish within mr.max_periods periods, a coarse step longer than that,
-% or mr.guard_count starts in a row with k_hat above mr.k_adm(L) (a k_hat
-% that is not a number counts when k_adm is finite). st.T < 0 marks the first
-% call; build st with hs_multirate_state(mr).
+% or mr.guard_count starts in a row with k_hat above mr.k_adm(L). A k_hat that
+% is not a number is ignored until the estimator has delivered a first finite
+% value (it has none at the start of a test) and counts as a violation
+% afterwards. st.T < 0 marks the first call; build st with
+% hs_multirate_state(mr).
 % Units: fm_sum [N], k_hat [N/m].
 %#codegen
 nf = numel(mr.cf);                          % from a size, so it is a constant for code generation
@@ -23,12 +25,14 @@ if st.T < 0                                  % first call: the state time is the
     st.fm_sum = fm_sum;
     st.tau = n*mr.dt/mr.time_scale_factor;
 end
+if isfinite(k_hat), st.k_seen = 1; end
 if st.ok ~= 0 && st.busy == 0 && st.T >= 0
     L = round((n - st.T)/mr.period);
     if L > mr.max_periods
         st.ok = 0;
     elseif L >= 1
-        st.violations = (st.violations + 1)*double(isfinite(mr.k_adm(L)) && ~(k_hat <= mr.k_adm(L)));
+        st.violations = (st.violations + 1) ...
+            *double(isfinite(mr.k_adm(L)) && st.k_seen ~= 0 && ~(k_hat <= mr.k_adm(L)));
         if st.violations >= mr.guard_count, st.ok = 0; end
         c = mr.newmark(L, :);
         st.tau_end = st.tau + L*mr.period*mr.dt/mr.time_scale_factor;

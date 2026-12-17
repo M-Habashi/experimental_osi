@@ -9,6 +9,7 @@ function mr = prepare_hs_multirate(hs, dt, n_sub, period, max_periods, iteration
 % k_adm [N/m], one per coarse-step length in periods: largest specimen
 % stiffness admitted by the stability guard for that length (a scalar applies
 % to every length; Inf: no limit). Units: N, m, s, rad.
+assert(all(k_adm(:) > 0), 'k_adm must be positive (Inf: no limit)')
 cfg = prepare_hs_nonlinear(hs, period*dt, 'num', 0, n_sub);
 [cF, cp, cf] = hs_condensed_interface(cfg);
 nd = size(cfg.K, 1);

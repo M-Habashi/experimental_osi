@@ -1,7 +1,7 @@
 function out = codegen_hs_multirate(hs, fm, n_sub, period, iterations, work_dir)
 %CODEGEN_HS_MULTIRATE C code generation of the dual-rate HS functions with MATLAB Coder (desktop, no target).
 % 1. Standalone C (static library, code only) of hs_multirate_interface and hs_multirate_solve with hs_mr as a
-%    constant, as the MATLAB Function blocks of hs_multirate_blocks use them.
+%    constant, as the MATLAB Function blocks of hs_multirate_blocks use them (generated, not compiled).
 % 2. MEX of the same functions: dd of a replay with prescribed fm [N] against replay_hs_multirate in MATLAB [mm].
 % 3. Execution time of one call in the MEX (shortest of 3 replays): the interface task, and the solver task by the
 %    number of active-set iterations done in the call. Desktop times of compiled code, not target times.
@@ -37,6 +37,7 @@ for r = 1:repeats
     end
 end
 assert(st.ok == 1)
+started(1) = -1;                             % the first call starts nothing: left out of the statistics
 q = @(x) [median(x) quantile(x, 0.99) max(x)]*1e6;
 out = struct('n_sub', n_sub, 'period', period, 'iterations', iterations, 'dof', size(mr.K, 1), 'hinge_rows', numel(mr.Mp), ...
     'dd_diff_mm', max(abs(dd - replay_hs_multirate(mr, fm, 0))), 'interface_us', q(t_ifc), ...

@@ -4,9 +4,11 @@ function [dd, pubs, st] = replay_hs_multirate(mr, fm, k_hat, pause)
 % hs_multirate_solve at samples 1, 1+period, ...; the solver reads the interface task's
 % outputs of the same sample, and the interface task sees the solver output of the
 % previous period (deterministic rate transitions). pubs: one row per period.
-% pause [same size as fm, optional]: pause_enable at every sample.
+% k_hat [N/m]: scalar, or one value per sample. pause [same size as fm,
+% optional]: pause_enable at every sample.
 n = numel(fm);
 if nargin < 4, pause = zeros(n, 1); end
+if isscalar(k_hat), k_hat = k_hat*ones(n, 1); end
 nf = mr.n_floor;
 st = hs_multirate_state(mr);
 ifc = zeros(5, 1);
@@ -19,7 +21,7 @@ for k = 1:n
     if solver_sample, seen = last; end
     [dd(k), fm_sum, count, ifc] = hs_multirate_interface(fm(k), pause(k), seen, mr, ifc);
     if solver_sample
-        [last, st] = hs_multirate_solve(fm_sum, count, k_hat, mr, st);
+        [last, st] = hs_multirate_solve(fm_sum, count, k_hat(k), mr, st);
         pubs((k - 1)/mr.period + 1, :) = last';
     end
 end
