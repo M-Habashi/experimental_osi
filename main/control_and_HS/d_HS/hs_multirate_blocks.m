@@ -12,7 +12,7 @@ function hs_multirate_blocks(sys, x, y)
 % x, y: upper-left corner of the group in the diagram.
 mfb = 'simulink/User-Defined Functions/MATLAB Function';
 rt = 'simulink/Signal Attributes/Rate Transition';
-idle = '[zeros(3*hs_mr.n_floor+2, 1); 1; 0; 0]';
+idle = '[zeros(3*numel(hs_mr.cf)+2, 1); 1; 0; 0]';
 add_block(mfb, [sys '/HS MR line'], 'Position', [x y x+170 y+110]);
 script([sys '/HS MR line'], '', {
     'function [dd, fm_sum, n] = hs_mr_line(fm, pause_enable, pub, hs_mr_enable, hs_mr)'

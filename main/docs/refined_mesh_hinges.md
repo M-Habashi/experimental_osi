@@ -99,6 +99,14 @@ Same frame, force history and `hs.hinge_strength = 0.1` as above, 4 elements per
 | 8 | 1 | 0.0064 mm | 0.111 mm | 99.7 % / 0.3 % |
 | 2 | 2 | 0.0010 mm | 0.016 mm | 100 % |
 
+### Checked in Simulink (R2026a desktop, `test_hs_multirate_model.m`)
+
+The blocks of `hs_multirate_blocks` in an unsaved scratch model (each rate its own task, deterministic rate transitions,
+prescribed `fm`), 26,624 samples including the yielding solves that span two ticks: `dd` equals the offline replay within
+2e-11 mm for ticks of 2 samples (13,292 solves, 20 over two ticks) and 4 samples (6,640 solves, 16 over two ticks). The first
+run found that an output size taken from `hs_mr.n_floor` is not a constant for code generation; sizes now come from array
+sizes. This checks the block scripts, the sample times and the transfer timing, not R2020b and not the target.
+
 The same logic, ported and matched to this replay within 1e-11 mm, was run in a closed-loop simulation of the SP5 test
 outside this repository (interface error against the reference with hinges, conventional coupling): 10.9 %, 11.2 % and
 12.0 % for ticks of 2, 6 and 16 samples, against 10.8 % for a solve every sample.
@@ -134,10 +142,8 @@ to the actuator command path before the loop goes unstable, in ms, with the meas
 
 ## Not done
 
-- The installer and the block builder were not run: the lab model needs R2020b, and the desktop session used here could not
-  check out a Simulink license. `test_hs_multirate_model.m` builds the blocks in a scratch model and compares with the replay;
-  run it first where Simulink is available.
-- Code generation of the new functions was not tried.
+- The installer `add_hs_multirate_block.m` was not run: the lab model needs R2020b and must not be saved from a newer release.
+- Code generation for the target (slrealtime) was not tried; the MATLAB Function blocks only compiled for desktop simulation.
 - `main_ColumnSetup.m` (lines above).
 - Target timing of the elastic trial and of one linear solve, which sets `tick` and `passes`.
 - The elastic hinge screens (`elastic_hs_hinges`, `sp2_member_model` users) still report against the design strength.

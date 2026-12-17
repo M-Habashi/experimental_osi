@@ -7,7 +7,7 @@ function [dd, fm_sum, n, state] = hs_multirate_line(fm, pause_enable, pub, mr, s
 % samples for the solver. On pause, or when the solver reports ok = 0, dd is
 % held and the count stops. state = [fm_sum; n; dd].
 %#codegen
-nf = mr.n_floor;
+nf = numel(mr.cf);                          % from a size, so it is a constant for code generation
 if pause_enable == 0 && pub(3*nf+3) ~= 0
     state(1) = state(1) + fm;
     state(2) = state(2) + 1;

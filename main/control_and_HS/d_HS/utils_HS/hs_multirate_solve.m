@@ -12,7 +12,7 @@ function [pub, st] = hs_multirate_solve(fm_sum, n, k_hat, mr, st)
 % mr.k_adm(L). st = hs_multirate_solve() without inputs is not supported: build
 % st with hs_multirate_state(mr). Units: fm_sum [N], k_hat [N/m].
 %#codegen
-nf = mr.n_floor;
+nf = numel(mr.cf);                          % from a size, so it is a constant for code generation
 nh = numel(mr.Mp);
 if st.T < 0                                  % first call: the state time is now
     st.T = n;
