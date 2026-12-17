@@ -8,6 +8,8 @@ function cfg = prepare_hs_nonlinear(hs, dt, kind, k_spring, n_sub)
 % an elastic experimental spring at the numerical interface.
 % n_sub > 1 splits every member into n_sub elements (hs_refined_member_model):
 % the same response while only member ends yield, with larger matrices.
+% An optional hs.hinge_strength multiplies My and Mp of every hinge (a weaker
+% frame that yields under a smaller motion); records without it are unchanged.
 % Units: N, m, s, rad; dd output [mm].
 if nargin < 4, k_spring = 0; end
 if nargin < 5, n_sub = 1; end
@@ -19,6 +21,11 @@ K = a.K_full;
 if n_sub > 1
     hinge = hs_refined_member_model(fem, strcmp(kind, 'num'), n_sub);
     K = hinge.K;
+end
+if isfield(hs, 'hinge_strength')
+    real = hinge.Mp < 1e29;
+    hinge.My(real) = hs.hinge_strength*hinge.My(real);
+    hinge.Mp(real) = hs.hinge_strength*hinge.Mp(real);
 end
 nd = size(K, 1);
 nf = hs.n_floor;
