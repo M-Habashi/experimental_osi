@@ -124,9 +124,13 @@ to the actuator command path before the loop goes unstable, in ms, with the meas
   (8) in a row latch `ok = 0`, and the line holds `dd`. A block longer than `max_blocks` ticks or an active-set failure latch
   it at once. `k_hat` is the stiffness of the Online TSE Estimator.
 - With blocks of at most 16 samples and `k_adm = 1.5 k0` the table leaves 12 ms or more.
-- What this does not cover: a specimen whose stiffness changes (the table is for a constant k), yielding of the frame, a
-  command path without the command-side correction, and switching sequences longer than those tested. It is not a proof for
-  the test.
+- The specimen is nonlinear, so the table is read at its tangent stiffness. With the Bouc-Wen law identified for SP5 (tangent
+  0.28 to 1.02 k0 along the run) the smallest value is 18 ms, and the nonlinear simulation with that law loses stability
+  between 15 and 20 ms of added delay (12 ms against 10 to 15 ms for a law 1.5 times as stiff). The stiffest tangent governs:
+  for a softening specimen that is the initial stiffness from the pretest. Set `k_adm` against that value; a stiffness fitted
+  during the run is a secant and overstates the margin.
+- Not covered: yielding of the frame in the linear analysis, a command path without the command-side correction, switching
+  sequences longer than those tested. This is evidence from identified models, not a proof for the test.
 
 ## Not done
 
