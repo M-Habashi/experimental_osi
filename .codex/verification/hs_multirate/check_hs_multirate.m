@@ -1,5 +1,5 @@
 function out = check_hs_multirate(hs, fm, n_sub)
-%CHECK_HS_MULTIRATE Offline check of the two-rate plastic-hinge HS (desktop MATLAB, no target).
+%CHECK_HS_MULTIRATE Offline check of the dual-rate plastic-hinge HS (desktop MATLAB, no target).
 % hs: structure of a saved test with hs.hinge_strength set; fm [N]: prescribed interface force.
 % 1. One sample per tick, one block, all passes in the tick: the solver states equal step_HS_nonlinear.
 % 2. Two-rate settings: dd against the single-rate dd, block lengths, linear solves per solve.
@@ -7,7 +7,7 @@ dt = 1/2048;
 cfg = prepare_hs_nonlinear(hs, dt, 'num', 0, n_sub);
 nd = size(cfg.K, 1); nh = numel(cfg.Mp); nf = cfg.n_floor;
 state = zeros(3*nd + nh + 3, 1);
-state(3*nd+nh+1) = dt/cfg.time_scale_factor;        % the two-rate solver starts its clock at sample 1
+% the dual-rate solver does not integrate the first sample: the reference starts at sample 2, from rest, clock at zero
 dd1 = zeros(numel(fm), 1); X = zeros(numel(fm), nf); P = zeros(numel(fm), 1);
 for k = 2:numel(fm)
     [dd1(k), state] = step_HS_nonlinear(fm(k), 0, cfg, state);
@@ -16,9 +16,21 @@ end
 mr = prepare_hs_multirate(hs, dt, n_sub, 1, 1, cfg.max_iter, Inf);
 [~, pubs, st] = replay_hs_multirate(mr, fm, 0);
 e = max(max(abs(pubs(:, 1:nf) - X)));
-fprintf('one sample per tick: floors against step_HS_nonlinear within %.1e m (peak %.1e m), plastic rotations within %.1e rad, ok = %d\n', ...
-    e, max(abs(X(:))), abs(sum(abs(st.p)) - P(end)), st.ok);
-assert(e < 1e-12 && st.ok == 1)
+ep = max(abs(st.p - state(3*nd+(1:nh))));
+fprintf('one sample per period: floors against step_HS_nonlinear (started one sample later) within %.1e m (peak %.1e m), every plastic rotation at the end within %.1e rad, ok = %d\n', ...
+    e, max(abs(X(:))), ep, st.ok);
+assert(e < 1e-12 && ep < 1e-12 && st.ok == 1)
+% 3. Pause released off a period boundary: every coarse step still integrates whole periods (state time and
+%    earthquake clock stay aligned with the counted samples), and dd is held while paused.
+mr = prepare_hs_multirate(hs, dt, n_sub, 4, 8, 1, Inf);
+pause = zeros(size(fm)); pause(1:7) = 1; pause(3001:3110) = 1;        % starts paused; pauses again for 110 samples
+[ddp, pubs, st] = replay_hs_multirate(mr, fm, 0, pause);
+T = unique(pubs(:, 3*nf+2));                          % published state times [counted samples], from 0
+steps = diff([0; T(T > 0)]);
+clock = st.tau*cfg.time_scale_factor/dt;
+fprintf('pause test: coarse steps are multiples of the period: %d; clock - state sample count = %g; dd constant over the pause: %d\n', ...
+    all(mod(steps, 4) == 0), clock - st.T, all(ddp(3002:3110) == ddp(3001)));
+assert(all(mod(steps, 4) == 0) && abs(clock - st.T) < 1e-9 && all(ddp(3002:3110) == ddp(3001)) && st.ok == 1)
 out = [];
 fprintf('%5s %7s %11s | %-34s | %-22s | %s\n', 'tick', 'passes', 'max blocks', 'dd against single rate [mm]: max, rms', 'share of solves by block', 'linear solves: max');
 for set = [2 4 8 2 4; 1 1 1 2 2]

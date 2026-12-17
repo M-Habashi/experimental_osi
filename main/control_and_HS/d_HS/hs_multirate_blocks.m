@@ -1,5 +1,5 @@
 function hs_multirate_blocks(sys, x, y)
-%HS_MULTIRATE_BLOCKS Add the two-rate plastic-hinge HS blocks to system sys.
+%HS_MULTIRATE_BLOCKS Add the dual-rate plastic-hinge HS blocks to system sys.
 %   'HS MR line'      MATLAB Function, base rate: hs_multirate_line.
 %                     In: fm, pause_enable, pub. Out: dd, fm_sum, n.
 %   'HS MR solve'     MATLAB Function, period hs_mr.tick*hs_mr.dt:
@@ -19,7 +19,7 @@ script([sys '/HS MR line'], '', {
     '%#codegen'
     '% WARNING - SAFETY CRITICAL: this block sends live HS command displacement.'
     'persistent state'
-    'if isempty(state), state = zeros(3, 1); end'
+    'if isempty(state), state = zeros(5, 1); end'
     'dd = 0; fm_sum = 0; n = 0;'
     'if hs_mr_enable ~= 0'
     '    [dd, fm_sum, n, state] = hs_multirate_line(fm, pause_enable, pub, hs_mr, state);'

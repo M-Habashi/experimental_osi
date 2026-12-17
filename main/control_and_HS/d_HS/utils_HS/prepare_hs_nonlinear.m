@@ -23,9 +23,9 @@ if n_sub > 1
     K = hinge.K;
 end
 if isfield(hs, 'hinge_strength')
-    real = hinge.Mp < 1e29;
-    hinge.My(real) = hs.hinge_strength*hinge.My(real);
-    hinge.Mp(real) = hs.hinge_strength*hinge.Mp(real);
+    candidate = hinge.Mp < 1e29;
+    hinge.My(candidate) = hs.hinge_strength*hinge.My(candidate);
+    hinge.Mp(candidate) = hs.hinge_strength*hinge.Mp(candidate);
 end
 nd = size(K, 1);
 nf = hs.n_floor;

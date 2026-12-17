@@ -1,14 +1,14 @@
 function mr = prepare_hs_multirate(hs, dt, n_sub, tick, max_blocks, passes, k_adm)
 %PREPARE_HS_MULTIRATE Constant data for hs_multirate_solve and hs_multirate_line.
 % The plastic-hinge frame (prepare_hs_nonlinear, n_sub elements per member) is
-% solved in a task of period tick*dt. A solve integrates the 1..max_blocks ticks
-% since the previous launch and does at most `passes` linear solves of the return
-% mapping per tick, so a yielding solve spans several ticks and the next one
-% integrates a longer block. The interface line runs every sample.
-% k_adm [N/m], one per block length in ticks: largest specimen stiffness for
-% which that block is inside the stable set of the loop (a scalar applies to
-% every block; Inf: no limit).
-% Units: N, m, s, rad.
+% advanced in a task of period tick*dt (the solver period). One solve
+% integrates a coarse time step of 1..max_blocks solver periods and does at
+% most `passes` active-set iterations of the return mapping per period, so a
+% yielding solve extends over several periods and the next coarse step is
+% longer. The condensed interface equation runs every sample.
+% k_adm [N/m], one per coarse-step length in periods: largest specimen
+% stiffness admitted by the stability guard for that length (a scalar applies
+% to every length; Inf: no limit). Units: N, m, s, rad.
 cfg = prepare_hs_nonlinear(hs, tick*dt, 'num', 0, n_sub);
 [cF, cp, cf] = hs_interface_line(cfg);
 nd = size(cfg.K, 1);
