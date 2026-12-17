@@ -12,7 +12,7 @@ Purpose: a numerical substructure that gets expensive when its members yield, so
 | `control_and_HS/d_HS/utils_HS/hs_interface_line.m` | New. Coefficients of `dd = 1000*(-cF*fm + cp*p - cf*x_floors)`, the static line of the massless DOFs. |
 | `.codex/verification/hs_refined_mesh/check_hs_refined_mesh.m` | Offline check and desktop timing. |
 
-`step_HS_nonlinear.m`, `main_ColumnSetup.m` and the Simulink model are not changed.
+`step_HS_nonlinear.m`, `main_ColumnSetup.m` and the Simulink model are not changed. The two-rate files are listed below.
 
 ## Chosen configuration (17 December 2026)
 
@@ -53,19 +53,88 @@ target times.
   3 solves). One sample is 0.488 ms: an elastic step fits, a yielding step takes 2 to 4 samples.
 - No active-set failure in any run. A single pass with 12 and 16 elements gave a median yielding step of 3.4 and 5.9 ms.
 
-## Running the solve slower than the sample rate
+## Two-rate arrangement (draft, 17 December 2026)
 
-Checked in simulation only (virtual RTHS, outside this repository):
+The interface stays in the 2048 Hz task and the frame is solved in a slower one.
 
-- Keep the interface line in the 2048 Hz task: `dd` from `hs_interface_line` with the `fm` of that sample, the floors carried
-  forward from the last finished solve (`x + v*t + a*t^2/2`) and its `p` held.
-- Run `step_HS_nonlinear` in its own slower task on a `cfg` prepared with `m*dt`, fed with the mean `fm` of the `m` samples
-  since the previous launch; launch the next solve when the previous one has finished. One `cfg` per block length `m`.
+| File | Role |
+|---|---|
+| `utils_HS/prepare_hs_multirate.m` | `hs_mr`: matrices for blocks of 1..`max_blocks` ticks, the interface line, the guard table. |
+| `utils_HS/hs_multirate_line.m` | Every sample: `dd` from the interface line with the `fm` of that sample, the floors carried forward from the last published solve (`x + v*t + a*t^2/2`) and its plastic rotations held; counts samples and sums `fm` for the solver. |
+| `utils_HS/hs_multirate_solve.m`, `hs_multirate_state.m` | Every `tick` samples: launch a solve over the ticks since the state time with their mean `fm`, or continue it; at most `passes` linear solves of the return mapping per tick, so a yielding solve spans several ticks and the next block is longer. |
+| `utils_HS/replay_hs_multirate.m` | Offline replay with the transfer timing of the model. |
+| `d_HS/hs_multirate_blocks.m` | Builds the two MATLAB Function blocks, the mux and the two deterministic rate transitions in a system. |
+| `d_HS/add_hs_multirate_block.m` | Installer for `model_ColumnSetup_00` (R2020b), in the pattern of `add_hs_robin_block.m`. **Not run.** |
+| `.codex/verification/hs_multirate/` | `check_hs_multirate.m` (offline), `test_hs_multirate_model.m` (scratch Simulink model, not run). |
+
+Timing: the solver reads the line's values of the same sample; the line sees the solver's output one tick later. A solve that
+finishes within its tick is therefore used from 1 to 2 ticks after the time it belongs to. Nothing overruns as long as one
+elastic trial plus `passes` linear solves fit a tick.
+
+Settings to add to `main_ColumnSetup.m` (not changed in this branch) before running `add_hs_multirate_block`:
+
+```matlab
+hs_mr_enable = 0;                                     % 1: two-rate plastic-hinge HS
+hs_mr = prepare_hs_multirate(hs, dt, 4, 2, 8, 1, 1.5*specimen_si.stiffness);
+%   4 elements per member, tick of 2 samples, blocks of up to 8 ticks, 1 linear solve per tick,
+%   guard: specimen stiffness up to 1.5 x the pretest value
+hs_nl_enable = double(is_hs_nonlinear(hs) && ~hs_mr_enable);
+```
+
+The tick has to be chosen from target timing: an elastic trial plus one linear solve took 0.75 ms on the desktop with 4
+elements per member, which is why 2 samples (0.98 ms) appears above. `hs_mr` holds 4.7 MB of matrices at these settings.
+
+### Checked offline (desktop MATLAB, `check_hs_multirate.m`)
+
+Same frame, force history and `hs.hinge_strength = 0.1` as above, 4 elements per member.
+
+- One sample per tick, one block, all passes in the tick: the floors equal `step_HS_nonlinear` within 2e-13 m and the plastic
+  rotations within 4e-14 rad. The resumable active set is the one of `step_HS_nonlinear`.
+- Prescribed force, `dd` against the single-rate `dd` (RMS 0.528 mm):
+
+| tick [samples] | passes | RMS difference | largest | solves of 1 / 2 ticks |
+|---|---|---|---|---|
+| 2 | 1 | 0.0011 mm | 0.020 mm | 99.8 % / 0.2 % |
+| 4 | 1 | 0.0026 mm | 0.037 mm | 99.8 % / 0.2 % |
+| 8 | 1 | 0.0064 mm | 0.111 mm | 99.7 % / 0.3 % |
+| 2 | 2 | 0.0010 mm | 0.016 mm | 100 % |
+
+The same logic, ported and matched to this replay within 1e-11 mm, was run in a closed-loop simulation of the SP5 test
+outside this repository (interface error against the reference with hinges, conventional coupling): 10.9 %, 11.2 % and
+12.0 % for ticks of 2, 6 and 16 samples, against 10.8 % for a solve every sample.
+
+### Stability: critical delay for each block length
+
+Linear closed loop from the SP5 pretest (controller with the command-side correction of that study, actuator model, specimen
+of constant stiffness k, elastic frame), solved exactly as a periodic system. The entry is the delay that can still be ADDED
+to the actuator command path before the loop goes unstable, in ms, with the measured force alone:
+
+| block [samples] | k = 0.5 k0 | 0.75 | 1 | 1.25 | 1.5 | 2 | 3 |
+|---|---|---|---|---|---|---|---|
+| 1 to 16 | 86 | 86 to 88 | 18 | 14 to 15 | 12 to 13 | 3 to 4 | unstable to 2 |
+| 24 | 85 | 86 | 16 | 13 | 11 | 2 | unstable |
+| 32 | 85 | 21 | 13 | 10 | 7 | unstable | unstable |
+| 48 | 85 | 8 | unstable | unstable | unstable | unstable | unstable |
+| 64 | 1 | unstable | unstable | unstable | unstable | unstable | unstable |
+
+- The margin depends on the specimen stiffness far more than on the block, up to 16 samples (7.8 ms).
+- Every repeating schedule of up to 3 blocks out of 2, 4, ... 16 samples is stable for k = 0.5 to 2 k0 (584 schedules per
+  stiffness). With blocks up to 48 samples some switching schedules are less stable than any of their blocks alone.
+- Guard in `hs_multirate_solve`: a launch whose block L has `k_hat > hs_mr.k_adm(L)` counts as a violation; `guard_count`
+  (8) in a row latch `ok = 0`, and the line holds `dd`. A block longer than `max_blocks` ticks or an active-set failure latch
+  it at once. `k_hat` is the stiffness of the Online TSE Estimator.
+- With blocks of at most 16 samples and `k_adm = 1.5 k0` the table leaves 12 ms or more.
+- What this does not cover: a specimen whose stiffness changes (the table is for a constant k), yielding of the frame, a
+  command path without the command-side correction, and switching sequences longer than those tested. It is not a proof for
+  the test.
 
 ## Not done
 
-- Simulink: `hs_nl` changes size with `n_sub`, and a solve longer than one sample cannot stay in the base-rate task.
-- A setting in `main_ColumnSetup.m`.
-- Target timing. The desktop numbers only show the trend with `n_sub`.
+- The installer and the block builder were not run: the lab model needs R2020b, and the desktop session used here could not
+  check out a Simulink license. `test_hs_multirate_model.m` builds the blocks in a scratch model and compares with the replay;
+  run it first where Simulink is available.
+- Code generation of the new functions was not tried.
+- `main_ColumnSetup.m` (lines above).
+- Target timing of the elastic trial and of one linear solve, which sets `tick` and `passes`.
 - The elastic hinge screens (`elastic_hs_hinges`, `sp2_member_model` users) still report against the design strength.
 - As designed the frame does not yield in the SP5 motion (largest end moment 0.20 Mp); `hs.hinge_strength` makes it yield.
