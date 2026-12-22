@@ -48,11 +48,11 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'sp5_test03_conv';
+test_type = 'sp5_test08_northridge_conv';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
-% SP5 test 3: conventional RTHS, El Centro x 0.25, gain 1 (as the SP5 tests of 30 Nov).
+% SP5 test 8: conventional RTHS, Northridge x 0.1925, gain 1.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -61,8 +61,8 @@ hs = struct( ...
     'exp_tf', 'tf_sp4_20261116_130910.mat'), ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
-    'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
-    'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
+    'earthquake_type', 'northridge', ... % Field name in input_signals/earthquakes.mat.
+    'intensity_factor', 0.1925, ...  % Earthquake acceleration multiplier.
     'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
     'command_gain', 1.0, ...      % Gain 2 is not shown to be stable for this specimen.
