@@ -4,7 +4,7 @@ function [k_ext, out] = robin_stiffness_estimator(y, source, E)
 % saved_results/robin_estimator/*.mat (E.P: rths_posterior_step parameters,
 % E.K0 [kN/mm], E.KF_*: Kalman filter settings).
 % source: 0 = none (NaN, step_HS_robin keeps its own law), 1 = least-squares
-% secant, 2 = Kalman filter, 3 = calibrated 10 % quantile of the stiffness
+% secant, 2 = Kalman filter, 3 = interval-scaled 10 % quantile of the stiffness
 % flow, 4 = posterior mean of the flow. All estimators run in every test.
 % k_ext [N/m]; out = [LS, KF, flow mean, q05, q95, calibrated q10] [kN/mm],
 % then out-of-range and valid flags. The states restart when the loop closes.
