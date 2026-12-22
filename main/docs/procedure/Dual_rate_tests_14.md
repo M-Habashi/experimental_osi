@@ -65,7 +65,9 @@ the smallest margin and is therefore limited to 1.1 x SP5.
   active set not converged, 6 coarse step too long). The command is held. Do not repeat the test with the same settings.
 - Gap |u_N - u_m| above 1.5 mm, or a visible oscillation of `dm` after the strong motion: the operator pauses and stops.
 - The criteria of the SP5 procedure (bolts, valid flag, out-of-range flag, change of the initial slope).
-- 14a differs from test 6 by more than 5 % RMS in u_N (`dual_rate_results.py --single`): do not run 14b and 14c.
+- 14a differs from test 6 by more than 5 % RMS in u_N, or `replay agrees` is false (`dual_rate_results.py --single`): do not run 14b
+  and 14c. The criterion uses the value on the original time axis, each record from the start of its ground motion. The aligned
+  value (shift of at most 4 samples) is printed for information only, because an alignment removes a part of the timing error.
 
 ## 6. If a step fails
 | Step | Fallback |
@@ -81,10 +83,11 @@ the smallest margin and is therefore limited to 1.1 x SP5.
 | A trip in 14a | Skip 14b and 14c. |
 
 ## 7. Results
-On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 K0` (14a: `--single` and the record
-of test 6) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. Report for each test whether it stayed in the
-range of the common Lyapunov function (coarse steps 4, 8, 12, K_R up to 1.1 k0, tangent stiffness 0.28 to 1.02 k0, no yielding), and the error of u_N
-separately for the extended coarse steps and the 0.1 s after each of them. The reference is the SP5 connection
+On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 K0` (14a: `--single TEST6.mat --repeat TEST3.mat TEST10.mat`) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. It takes about 1.5 min per
+record. The coarse steps come from the log of the target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
+output states for each test whether it stayed in the range of the common Lyapunov function (coarse steps 4, 8, 12, K_R up to 1.1 k0, tangent stiffness 0.28 to 1.02 k0, no yielding), and the error of u_N
+in the regular steps, the extended coarse steps and the 0.1 s after each of them. A difference between 14a and 6 is a finding only if it
+exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Not verified before this day
