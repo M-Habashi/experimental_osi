@@ -34,6 +34,9 @@ end
 
 plots = struct('saved_result', [], 'hs_comparison', [], 'osi_replay', []);
 plots.saved_result = visualize_saved_results(result);
+if plots.saved_result.paused_entire_record || plots.saved_result.identification
+    return
+end
 
 try
     recorded_data = result;

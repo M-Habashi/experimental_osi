@@ -30,7 +30,12 @@ if ~isNewResultStruct(result)
     return
 end
 
+result = restore_column_log(result);
 t = result.t(:);
+test_type = getTestType(result);
+paused = isfield(result, 'dd_pause_enable_log') && ...
+    ~isempty(result.dd_pause_enable_log) && all(result.dd_pause_enable_log(:) == 1);
+identification = contains(lower(test_type), {'_id_', 'blwn', 'identification'});
 logged_dd = result.dd(:);
 dc = result.dc(:);
 dm = result.dm(:);
@@ -43,7 +48,7 @@ dm_filtfilt_order = 4;
 dm_filtfilt = filtfiltDm(dm, fs, dm_filtfilt_cutoff_hz, dm_filtfilt_order);
 hasTseEstimate = isfield(result, 'm_hat') && isfield(result, 'c_hat') ...
     && isfield(result, 'k_hat') && ~isempty(result.m_hat);
-useNumericalSub = hasNumericalSubEvaluation(result);
+useNumericalSub = ~paused && ~identification && hasNumericalSubEvaluation(result);
 if useNumericalSub
     numerical_sub = recompute_numerical_sub_response(result);
 else
@@ -94,10 +99,10 @@ end
 trackingError = trackingSignal - dm_filtfilt;
 rmsError = sqrt(mean(trackingError.^2, 'omitnan'));
 duration = t(end) - t(1);
-test_type = getTestType(result);
 resultName = getResultName(result);
 
 summary = struct('name', resultName, 'test_type', test_type, ...
+    'paused_entire_record', paused, 'identification', identification, ...
     'duration', duration, 'sample_count', n, 'fs', fs, 'dt', dt, ...
     'tracking_signal', trackingSignalName, ...
     'dm_filtfilt_cutoff_hz', dm_filtfilt_cutoff_hz, ...
@@ -121,8 +126,14 @@ fprintf('dt:              %.6g s\n', dt);
 fprintf('RMS(%s - dm_filtfilt):   %.6g mm\n', trackingSignalName, rmsError);
 fprintf('===============================================================\n\n');
 
-[summary.validation_metrics, summary.stability_table] = ...
-    printHsValidation(result, projectFolder);
+summary.validation_metrics = [];
+summary.stability_table = [];
+if paused
+    fprintf('Command paused for the entire record. HS validation skipped.\n')
+elseif useNumericalSub
+    [summary.validation_metrics, summary.stability_table] = ...
+        printHsValidation(result, projectFolder);
+end
 
 figure('Name', resultName, 'WindowState', 'maximized');
 colors = getPlotColors();
@@ -149,7 +160,11 @@ uistack(hMeasured, 'top')
 grid on
 xlabel('Time (s)')
 ylabel('Displacement (mm)')
-title('Displacement Tracking')
+if paused
+    title('Displacement (command paused throughout)')
+else
+    title('Displacement Tracking')
+end
 setAxisLimitsFromSignals(gca, t, [trackingSignal dc dm dm_filtfilt])
 lgd = legend('Location', 'best');
 lgd.ItemHitFcn = @toggleSignalVisibility;
@@ -464,19 +479,26 @@ config = helpers.normalize_config(config);
 problem = helpers.prepare(projectFolder, config, 1);
 
 baseline = helpers.evaluate(problem, []);
-baseline_data = struct('t', problem.time, ...
-    'dm', baseline.signals.dm_sample, ...
-    'fm', baseline.signals.force_sample, ...
-    'fs', 1/problem.sample_dt, 'dt', problem.sample_dt, ...
-    'hs', problem.hs);
-[baseline_metrics, ~] = compare_hs_response_to_reference( ...
-    problem.fem, baseline_data, [], [], [], [], struct('plot', false));
+baseline_values = NaN(3, 1);
+if isempty(baseline.signals)
+    fprintf('Simulated num*exp baseline skipped: max |pole| = %.9g.\n', ...
+        baseline.stability.coupled_max_abs_pole)
+else
+    baseline_data = struct('t', problem.time, ...
+        'dm', baseline.signals.dm_sample, ...
+        'fm', baseline.signals.force_sample, ...
+        'fs', 1/problem.sample_dt, 'dt', problem.sample_dt, ...
+        'hs', problem.hs);
+    [baseline_metrics, ~] = compare_hs_response_to_reference( ...
+        problem.fem, baseline_data, [], [], [], [], struct('plot', false));
+    baseline_values = baseline_metrics.Value(4:6);
+end
 [control_metrics, ~] = compare_hs_response_to_reference( ...
     problem.fem, result, [], [], [], [], struct('plot', false));
 
 validation_table = table(control_metrics.Properties.RowNames(:), ...
     cellstr(control_metrics.Description), cellstr(control_metrics.Unit), ...
-    [NaN; NaN; NaN; baseline_metrics.Value(4:6); NaN], ...
+    [NaN; NaN; NaN; baseline_values; NaN], ...
     control_metrics.Value, 'VariableNames', {'Metric', 'Description', ...
     'Unit', 'SimulatedNumExp', 'MeasuredForceReplay'});
 if phase_lead.enabled
