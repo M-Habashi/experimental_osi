@@ -12,8 +12,8 @@ more periods, and the next coarse step is longer.
 
 | Test | Coupling | `robin_source` | Hinge strength | Reason |
 |---|---|---|---|---|
-| 14a | R-D, calibrated 10 % quantile | 3 | 1 (as designed) | Same frame and coupling as test 6. No hinge yields. The difference to test 6 shows the error of the dual-rate integration on the rig. |
-| 14b | R-D, calibrated 10 % quantile | 3 | 0.1 | Hinges yield, solves take up to 3 periods. Shows the change of the coarse step during a test. |
+| 14a | R-D, interval-scaled 10 % quantile | 3 | 1 (as designed) | Same frame and coupling as test 6. No hinge yields. The difference to test 6 contains the error of the dual-rate integration (0.8 % RMS of u_N in simulation), the frame implementation, the timing, the scatter between tests, and a change of the specimen. |
+| 14b | R-D, interval-scaled 10 % quantile | 3 | 0.1 | Hinges yield, solves take up to 3 periods. Shows that a coarse step can be extended during a test. Only 13 of 18 521 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 
 All use El Centro x 0.25, command gain 2, no added delay and no compensator. The strength 0.1 is a test of the solver and not
@@ -74,7 +74,7 @@ the smallest margin and is therefore limited to 1.1 x SP5.
 | `check_dual_rate_tools`, part 1 or 2 | No dual-rate tests. The laboratory code differs from the simulated code. Keep the output. |
 | Installer | Delete `model_ColumnSetup_dualrate.slx` if it was created, send the message. No dual-rate tests. |
 | Build | No dual-rate tests. Do not change the solver or tasking settings of the model. |
-| Timing, solver above its limit or overload | Run `main_ColumnSetup` with `timing1` (one element per member, 20 degrees of freedom). It has the same response, and its calls are 4 to 8 times shorter on the desktop. Tests 14a to 14c then use this mesh. The large model is reported as too slow for the target. |
+| Timing, solver above its limit or overload | Run `main_ColumnSetup` with `timing1` (one element per member, 20 degrees of freedom). Its u_N differs by at most 4e-10 mm and the same 12 member ends yield (`docs/refined_mesh_hinges.md`), and its calls are 4 to 8 times shorter on the desktop. Tests 14a to 14c then use this mesh. The large model is reported as too slow for the target. |
 | Timing, estimator or base rate above its limit | No dual-rate tests. Test 6 has the same problem: check its execution time. |
 | Timing, "not reported" (0 us) | The task list of the target differs from three rates. Read the printed `TETInfo`. No dual-rate tests until the three values are known. |
 | `dual_rate_go` | Run only the tests marked GO. |
@@ -82,7 +82,9 @@ the smallest margin and is therefore limited to 1.1 x SP5.
 
 ## 7. Results
 On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 K0` (14a: `--single` and the record
-of test 6) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. The reference is the SP5 connection
+of test 6) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. Report for each test whether it stayed in the
+range of the common Lyapunov function (coarse steps 4, 8, 12, K_R up to 1.1 k0, tangent stiffness 0.28 to 1.02 k0, no yielding), and the error of u_N
+separately for the extended coarse steps and the 0.1 s after each of them. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Not verified before this day
