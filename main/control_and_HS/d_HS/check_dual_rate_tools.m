@@ -69,6 +69,9 @@ r = timingVerdict(0.6*period, period, [0.7 0.7 0.85], name, run);
 assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
+assert(refused('14a') && refused('14d'), 'A timing check of the model without the adaptive law must be refused.')
+r.adaptive_law = true;
+save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
 assert(s.dual_rate_elements == 1 && s.robin_source == 0 && s.command_gain == 1 && s.guard_mm == 2.5)
 s = dual_rate_settings(hs, '14d', folder);

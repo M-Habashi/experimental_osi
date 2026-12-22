@@ -48,7 +48,9 @@ LEAD = TS.D['compensator']['b'], TS.D['compensator']['a']           # lead filte
 
 class DualRate:
     """hs_multirate_interface.m and hs_multirate_solve.m (one element per member gives the same response): one iteration per
-    solver period of `period` samples, coarse steps of at most 16 samples. step(u_m [m], f_m [N]) -> u_N [mm]."""
+    solver period of `period` samples, coarse steps of at most 16 samples. step(u_m [m], f_m [N]) -> u_N [mm].
+    On the target the solver reads the outputs of the interface task of the sample before its own (record of test 14d, 22 Dec 2026:
+    command reproduced within 1e-10 mm). The first coarse step then has 3 samples, and the ground motion leads by one sample."""
 
     def __init__(self, strength, period=4, ground=1.):
         self.fr, self.P, self.max = HF.HingeFrame(strength, ground), period, 16 // period
@@ -62,6 +64,7 @@ class DualRate:
     def step(self, um, fm):
         fr, hit = self.fr, self.k % self.P == 0
         self.k += 1
+        n, fsum = self.n, self.fsum
         if hit:
             self.seen, self.pub = self.last, self.new
         x, v, a, plastic, T = self.seen
@@ -74,13 +77,13 @@ class DualRate:
         if hit:
             self.counting = 1
             if self.busy is None and not self.fault:
-                L = round((self.n - self.T) / self.P)
+                L = int((n - self.T) / self.P + .5)
                 if L > self.max:
                     self.fault = 6
                 elif L >= 1:
                     fr.set_step(L * self.P)
-                    xn, pn, it, _ = fr.solve((self.fsum - self.fT) / (self.n - self.T))
-                    self.busy = [max(1, it), xn, pn, self.n, self.fsum, L, it]
+                    xn, pn, it, _ = fr.solve((fsum - self.fT) / (n - self.T))
+                    self.busy = [max(1, it), xn, pn, n, fsum, L, it]
             if self.busy is not None and not self.fault:
                 self.busy[0] -= 1
                 if self.busy[0] == 0:

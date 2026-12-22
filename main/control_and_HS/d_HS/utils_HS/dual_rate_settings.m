@@ -38,6 +38,7 @@ else
         test, go.k0/1e6, go.mass)
     timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
     assert(timing.pass, 'The last timing check did not pass.')
+    assert(isfield(timing, 'adaptive_law'), 'The timing check is older than the adaptive law: install the dual-rate model again and repeat it.')
     fixed.dual_rate_elements = timing.elements;
     if source(k) == 0
         law = hs.robin_override;
