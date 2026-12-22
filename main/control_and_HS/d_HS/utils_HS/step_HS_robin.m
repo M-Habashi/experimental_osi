@@ -6,6 +6,7 @@ function [dd, state] = step_HS_robin(varargin)
 %   eta_max = [0; 0; 1] restricts the design to stiffness only.
 %   state = step_HS_robin('state', prm)
 %   [dd, state] = step_HS_robin(fm, um, vm, am, ag, m_hat, state, prm)
+%   [dd, state] = step_HS_robin(..., prm, k_ext)   % external K_R
 %
 %   Same numerical substructure and Newmark scheme as step_HS, with the
 %   Robin operator L = M_R*s^2 + C_R*s + K_R added to the interface DOF and
@@ -20,6 +21,8 @@ function [dd, state] = step_HS_robin(varargin)
 %       the exponentially weighted recent path (RLS with forgetting): the
 %       slope is invariant to force offsets and residual deformation, and
 %       the regularization returns it to K_cal when the motion is small.
+%     external_K  K_R = clamp(k_ext, K_min, K_max) from an external
+%       estimator (e.g. a 256 Hz tangent-stiffness estimate); NaN holds K_R.
 %   New coefficients act from the next step, so augmentation and
 %   subtraction always use the same values. L = 0 reproduces step_HS.
 %
@@ -86,7 +89,11 @@ prm = struct('dt', dt, 'n', hs.n_floor, 'M', hs.M, 'C', hs.C, ...
     'eps_u', 1e-8, ...            % fit regularization, (0.1 mm)^2 [m^2]:
     ...                           % a few displacement-noise variances
     'a_rms_min', 0.03, ...        % excitation needed to move M_R [m/s^2]
-    'T_power', 0.5);              % acceleration-power window [s]
+    'T_power', 0.5, ...           % acceleration-power window [s]
+    'external_K', false, ...      % K_R from the k_ext input (adapt_K off)
+    'guard_mm', Inf, ...          % hold dd if |dd - dm| exceeds it [mm]
+    'osc_mm', Inf, ...            % hold dd if the RMS of dm above 6 Hz exceeds
+    'osc_share', 0.5);            % this [mm] and this fraction of the RMS of dm
 names = fieldnames(override);
 for i = 1:numel(names)
     assert(isfield(prm, names{i}), 'Unknown parameter: %s', names{i})
@@ -155,7 +162,8 @@ end
 rho = max(abs(eig(A)));
 end
 
-function [dd, state] = stepRobin(fm, um, vm, am, ag, m_hat, state, prm)
+function [dd, state] = stepRobin(fm, um, vm, am, ag, m_hat, state, prm, k_ext)
+if nargin < 9, k_ext = NaN; end
 n = size(prm.K, 1);
 x = state.x;
 u = x(1:n);
@@ -190,6 +198,9 @@ if state.M_R == 0 && state.C_R == 0 && ~prm.adapt_M
 end
 state.x = [u_next; v_next; a_next];
 dd = 1000*u_next(n);
+if prm.external_K && ~isnan(k_ext)      % active from the next step
+    state.K_R = min(max(k_ext, prm.K_min), prm.K_max);
+end
 
 % Adaptive R-D coefficient update, active from the next step.
 state.power = state.power + (1 - exp(-h/prm.T_power))*(am^2 - state.power);

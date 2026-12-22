@@ -9,7 +9,8 @@ function out = replay_hs_robin(data, hs, prm)
 %   pause flag, so it reproduces the run sample by sample.
 %
 %   data  test result: fm [N], dm [mm], am [g], m_hat [kg] (optional),
-%         dd_pause_enable_log (or dd_pause_enable).
+%         dd_pause_enable_log (or dd_pause_enable), robin_log (tests with
+%         an external Robin stiffness: column 9 = k_ext [N/m]).
 %   hs    time [s], ag [m/s^2], time_scale_factor of the run.
 %   prm   step_HS_robin('params', ...) of the run (result.hs_robin, or
 %         robin_params_of_result for older results).
@@ -27,7 +28,13 @@ if isfield(data, 'dd_pause_enable_log') && ~isempty(data.dd_pause_enable_log)
 elseif isfield(data, 'dd_pause_enable') && ~isempty(data.dd_pause_enable)
     pause_enable = data.dd_pause_enable(:);
 end
-n = min([numel(fm), numel(dm), numel(am), numel(m_hat), numel(pause_enable)]);
+k_ext = NaN(size(fm));
+if isfield(data, 'robin_log') && ~isempty(data.robin_log)
+    k_ext = data.robin_log(:, 9);
+end
+assert(~prm.external_K || any(~isnan(k_ext)), ...
+    'This test used an external Robin stiffness, but robin_log is missing.')
+n = min([numel(fm), numel(dm), numel(am), numel(m_hat), numel(pause_enable), numel(k_ext)]);
 n_floor = prm.n;
 n_dof = size(prm.K, 1);
 
@@ -41,7 +48,7 @@ effective_time = zeros(n, 1);
 for k = 1:n
     [d_n(k), state] = hybrid_simulation_robin_runtime(fm(k), dm(k)/1000, ...
         9.80665*am(k), m_hat(k), pause_enable(k), prm, hs.time, hs.ag, ...
-        hs.time_scale_factor);
+        hs.time_scale_factor, k_ext(k));
     x_n(k, :) = state.x(1:n_floor)';
     a_n(k, :) = state.x(2*n_dof + (1:n_floor))';
     K_R(k) = state.K_R;

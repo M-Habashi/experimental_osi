@@ -56,7 +56,8 @@
 
 ## Robin-Dirichlet Tests (branch `tao_remote` only)
 
-- Only `tao_remote` uses Robin-Dirichlet (R-D) coupling. Keep the R-D files (`step_HS_robin`, `hybrid_simulation_robin_runtime`, `robin_*`, `design_robin_*`, `replay_hs_robin`, `vrths_robin`, `build_hs_model`, `prepare_robin_test`, `check_robin_tools`) on this branch; do not merge or copy them into other branches.
+- Before any work on the SP5 tests of 22 December 2026 (branch `tao/sp4-like-tests`), read `main/docs/procedure/SP5_tests_20261222.md`: what was changed and checked, what is still to do, the settings of each test, and the limits.
+- Only `tao_remote` and branches made from it use Robin-Dirichlet (R-D) coupling. Keep the R-D files (`step_HS_robin`, `hybrid_simulation_robin_runtime`, `robin_*`, `design_robin_*`, `replay_hs_robin`, `vrths_robin`, `build_hs_model`, `prepare_robin_test`, `check_robin_tools`) on this branch; do not merge or copy them into other branches.
 - After a new identification (pretest) of a specimen, follow `main/docs/procedure/New_specimen_workflow.md` step by step: what to run, what to check, and which `main_ColumnSetup.m` fields to update.
 - Design rules come from the pretest only: no low-pass filter on the Robin term, the adaptive interval is not narrowed for stability, and structural damping is 5% Rayleigh in modes 1-2 unless the user says otherwise.
 - Call `tau_cr` the critical time delay and `|L| = 1` crossings delay crossings.
