@@ -48,11 +48,11 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'testing_OSI';
+test_type = 'sp5_test01_id_g1';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
-% SP5 frame of the 30 Nov 2026 tests, command gain 2 (tests of 22 Dec 2026).
+% SP5 test 1: BLWN (signal_selector = 3), gain 1. RTHS tests use gain 2.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
     'fem', 'fem_sp5_g1_roller.mat'), ...
@@ -64,7 +64,7 @@ hs = struct( ...
     'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
     'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
-    'command_gain', 2.0, ...      % Logged cd_gain once the earthquake was unpaused.
+    'command_gain', 1.0, ...
     'force_sign', 1.0, ...         % Use -1 only if force calibration requires it.
     'structural_model', 'linear', ... % 'linear' or 'bilinear_hinges'.
     'robin_enable', 1, ...         % 1 = Robin-Dirichlet HS block (step_HS_robin).
@@ -431,7 +431,7 @@ if ~exist('logsout', 'var')
 end
 
 sig = logsout.FileLogSignals{1}.Values;
-Results{1} = sig.Data;
+Results{1} = column_log_samples(sig.Data);
 t          = sig.Time;
 
 dd = Results{1}(:,1);
