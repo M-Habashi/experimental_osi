@@ -45,6 +45,13 @@ if isfield(hs, 'dual_rate') && hs.dual_rate
         floor(16/hs.dual_rate_period), 1, prm.K_max);
     k_hat = 1e6*data.robin_log(1:n, 1);
     k_hat(data.robin_log(1:n, 8) < 0.5) = NaN;
+    if prm.adapt_K
+        clear robin_adaptive_stiffness
+        for k = 1:n
+            k_ext(k) = robin_adaptive_stiffness(fm(k), dm(k)/1000, 9.80665*am(k), m_hat(k), pause_enable(k), prm);
+        end
+        clear robin_adaptive_stiffness
+    end
     [d_n, pubs, ~, ~, K_R] = replay_hs_multirate(mr, fm(1:n), k_hat, ...
         pause_enable(1:n), dm(1:n), k_ext(1:n), prm);
     floors = repelem(pubs(:, 1:3*n_floor), hs.dual_rate_period, 1);

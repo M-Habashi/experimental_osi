@@ -6,7 +6,8 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %   14b: adaptive Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
 %   14c: conventional coupling, hinge strength 0.1
 %   14d: conventional coupling, frame as designed
-% The Robin stiffness is the least-squares estimate (robin_source 1). The network
+% Tests 14a and 14b use the adaptive law of test 4 (robin_source 0, robin_override of
+% main_ColumnSetup.m: regularized affine fit of the nonlinear R-D paper). The network
 % in the estimator file is skipped: it takes 94 % of the 256 Hz period.
 % Every field that affects the loop is overwritten, so only the simulated
 % combinations can run. Tests 14a to 14d need the files of today written by
@@ -14,7 +15,7 @@ function hs = dual_rate_settings(hs, test, project_folder)
 names = {'timing', 'timing1', '14a', '14b', '14c', '14d'};
 k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
-source = [-1 -1 1 1 -1 -1];
+source = [-1 -1 0 0 -1 -1];
 strength = [0.05 0.05 1 0.1 0.1 1];
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
     'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 1, 'force_sign', 1, ...
@@ -38,6 +39,12 @@ else
     timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
     assert(timing.pass, 'The last timing check did not pass.')
     fixed.dual_rate_elements = timing.elements;
+    if source(k) == 0
+        law = hs.robin_override;
+        assert(abs(law.K_cal - 8121605.67) < 1 && abs(law.K_max - 8676929.14) < 1 && law.K_min == 0 ...
+            && law.adapt_K && ~law.adapt_M && law.eta_M == 0 && law.eta_C == 0 && law.eta_K == 1, ...
+            'robin_override is not the adaptive law of test 4, which was simulated.')
+    end
 end
 for f = fieldnames(fixed)', hs.(f{1}) = fixed.(f{1}); end
 fprintf('Dual-rate test %s: robin_source %d, hinge strength %.2f, %d element(s) per member, period %d samples\n', ...

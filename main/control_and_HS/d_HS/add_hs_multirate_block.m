@@ -6,7 +6,7 @@ function add_hs_multirate_block(model_file, on_copy)
 % yet, add_robin_estimator_blocks is run on the copy first.
 % on_copy = true allows another release on a scratch copy.
 %   Signal Generation: 'Hybrid Simulation R-D' is replaced by the blocks of
-%   hs_multirate_blocks, with the same inputs (fm, dm, pause, k_ext), the same
+%   hs_multirate_blocks, with the same inputs (fm, dm, am, m_hat, pause, k_ext), the same
 %   path of dd ('HS coupling switch', added delay, compensator) and the guard
 %   code in the same column of the log (codes: docs/refined_mesh_hinges.md). The
 %   stiffness of the solver guard is the least-squares secant of the estimator
@@ -35,7 +35,7 @@ try
         add_robin_estimator_blocks(new_file, on_copy);
     end
     for name = {rd, 'HS coupling switch', 'k_ext to 2048 Hz', 'est to 2048 Hz', ...
-            'Mux robin log', 'From hs_dm_m rd', 'From dd_pause_enable hs'}
+            'Mux robin log', 'From hs_dm_m rd', 'From hs_am_g rd', 'From hs_m_hat rd', 'From dd_pause_enable hs'}
         assert(~isempty(find_system(sg, 'SearchDepth', 1, 'Name', name{1})), ...
             'Block ''%s'' is missing in %s.', name{1}, model_file)
     end
@@ -55,8 +55,6 @@ for p = [ports.Inport, ports.Outport]
     end
 end
 delete_block([sg '/' rd]);
-delete_block([sg '/From hs_am_g rd']);      % acceleration and mass are not used here
-delete_block([sg '/From hs_m_hat rd']);
 
 hs_multirate_blocks(sg, 240, 1580);
 add_block('simulink/User-Defined Functions/MATLAB Function', ...
@@ -70,6 +68,7 @@ chart.Script = strjoin({'function k_hat = hs_mr_k_hat(est)'; '%#codegen'
 set_param([sg '/Mux robin log'], 'Inputs', '4');
 wires = {'fm/1', 'HS MR interface/1'; 'From dd_pause_enable hs/1', 'HS MR interface/2'
     'From hs_dm_m rd/1', 'HS MR interface/4'; 'k_ext to 2048 Hz/1', 'HS MR interface/5'
+    'From hs_am_g rd/1', 'HS MR interface/6'; 'From hs_m_hat rd/1', 'HS MR interface/7'
     'est to 2048 Hz/1', 'HS MR k_hat/1'; 'HS MR k_hat/1', 'HS MR mux/3'; 'HS MR interface/1', 'HS coupling switch/1'
     'HS MR interface/4', 'Mux robin log/3'; 'HS MR interface/5', 'Mux robin log/4'};
 for k = 1:size(wires, 1)

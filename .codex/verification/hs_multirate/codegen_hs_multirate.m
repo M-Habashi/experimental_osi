@@ -9,7 +9,7 @@ function out = codegen_hs_multirate(hs, fm, n_sub, period, iterations, work_dir)
 dt = 1/2048; repeats = 3;
 mr = prepare_hs_multirate(hs, dt, n_sub, period, 8, iterations, Inf);
 st0 = hs_multirate_state(mr);
-prm = struct('external_K', true, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
+prm = struct('external_K', true, 'adapt_K', false, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
 args_i = {0, 0, st0.pub, coder.Constant(mr), zeros(14, 1), 0, 0, coder.Constant(prm)};
 args_s = {0, 0, 0, coder.Constant(mr), st0};
 lib = coder.config('lib'); lib.GenCodeOnly = true; lib.GenerateReport = false;

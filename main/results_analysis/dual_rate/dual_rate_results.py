@@ -95,6 +95,23 @@ class DualRate:
         return self.dd
 
 
+def adaptive_stiffness(fm, um, am, m_hat, pause, p):
+    """K_R [N/m] of step_HS_robin.m (adapt_K, force sign 1, eta_K 1) after every sample: regularized affine fit with forgetting"""
+    n_up, (lo, hi) = int(p['update_n'][0]), p['M_phys']
+    K, count, s, out = min(max(p['K_cal'][0], p['K_min'][0]), p['K_max'][0]), 0, np.zeros(5), np.zeros(len(fm))
+    b, eps = 1 - np.exp(-n_up / FS / p['T_K'][0]), p['eps_u'][0]
+    for k in range(len(fm)):
+        if pause[k] == 0:
+            count += 1
+            if count % n_up == 0:
+                f = fm[k] - (m_hat[k] if lo <= m_hat[k] <= hi else p['M0'][0]) * am[k]
+                s += b * (np.array([1., um[k], f, um[k] * f, um[k] ** 2]) - s)
+                K = (s[3] - s[1] * s[2] / s[0] + eps * s[0] * p['K_cal'][0]) / (s[4] - s[1] ** 2 / s[0] + eps * s[0])
+                K = min(max(K, p['K_min'][0]), p['K_max'][0])
+        out[k] = K
+    return out
+
+
 def read(path):
     """time histories as columns; the settings needed here"""
     with h5py.File(path, 'r') as f:
@@ -107,6 +124,9 @@ def read(path):
         num = lambda k, default: float(np.asarray(r['hs'][k]).ravel()[0]) if k in r['hs'] else default
         d.update(strength=num('hinge_strength', 1.), period=int(num('dual_rate_period', 4)), source=int(num('robin_source', 0)),
                  intensity=num('intensity_factor', .25), gain=num('command_gain', 1.), dual=num('dual_rate', 0.) > 0)
+        if d['source'] == 0 and d['dual']:
+            p = {k: np.asarray(r['hs_robin'][k]).ravel() for k in ('K_cal', 'K_min', 'K_max', 'M0', 'M_phys', 'eps_u', 'T_K', 'update_n')}
+            d['law'] = adaptive_stiffness(d['fm'], 1e-3 * d['dm'], 9.80665 * col(r['am'])[:, 0], col(r['m_hat'])[:, 0], d['dd_pause_enable_log'], p)
         if 'dual_rate_test' in r['hs']:
             d['test'] = ''.join(chr(c) for c in np.asarray(r['hs']['dual_rate_test']).ravel())
     return d
@@ -119,7 +139,9 @@ def replay(d, period=None):
     k0 = -(-release // d['period']) * d['period']
     s = DualRate(d['strength'], period or d['period'], d['intensity'] / .25)
     un, pub, kr = np.zeros(n), np.zeros((n, 2), int), np.zeros(n)
-    trip, k_ext = d['log'][:, 9], d['log'][:, 8]
+    trip, k_ext = d['log'][:, 9], d['law'] if 'law' in d else d['log'][:, 8]
+    if 'law' in d:
+        s.kr = k_ext[max(k0 - 1, 0)]
     for k in range(k0, n):
         if trip[k] or s.fault or d['dd_pause_enable_log'][k]:
             un[k:], pub[k:], kr[k:] = un[k - 1], pub[k - 1], kr[k - 1]
@@ -127,7 +149,9 @@ def replay(d, period=None):
         kr[k] = s.kr
         un[k] = s.step(1e-3 * d['dm'][k], d['fm'][k])
         pub[k] = s.pub
-        if d['source'] > 0 and np.isfinite(k_ext[k]):
+        if 'law' in d:
+            s.kr = k_ext[k]
+        elif d['source'] > 0 and np.isfinite(k_ext[k]):
             s.kr = min(max(k_ext[k], 0.), 1.5e6 * K_SP5)
     return un, k0, s, pub, kr
 
@@ -254,20 +278,24 @@ def selftest():
     rng = np.random.default_rng(1)
     um = 1.5 * np.sin(2 * np.pi * 2.4 * np.arange(n) / FS) * np.minimum(np.arange(n) / FS / 8, 1)
     d = dict(dm=um, fm=5.5e3 * um + rng.normal(0, 5, n), dd_pause_enable_log=(np.arange(n) < 1003).astype(float), log=np.zeros((n, 10)),
-             strength=.1, period=4, source=1, intensity=.25)
+             strength=.1, period=4, source=0, intensity=.25)
     d['log'][:, 2:6] = np.array([5., 4., 6., 4.5])
-    d['log'][:, 7:9] = 1., 4.5e6
+    d['log'][:, 7] = 1.
+    law = dict(K_cal=8121605.67, K_min=0., K_max=8676929.14, M0=29.3, M_phys=[19.05, 39.56], eps_u=1e-8, T_K=.5, update_n=41.)
+    d['law'] = adaptive_stiffness(d['fm'], 1e-3 * um, 0 * um, 0 * um, d['dd_pause_enable_log'], {k: np.atleast_1d(v) for k, v in law.items()})
     un, start, s, pub, _ = replay(d)
     assert pub[:, 0].max() > 1, 'no extended solve in the self-test'
     with tempfile.TemporaryDirectory() as tmp:
         def write(name, steps, dual=1.):
             with h5py.File(f'{tmp}/{name}.mat', 'w') as f:
                 g = f.create_group('result')
-                for k, x in dict(dd=lfilter(*LEAD, un), dc=um, dm=um, fm=d['fm'], dd_pause_enable_log=d['dd_pause_enable_log']).items():
+                for k, x in dict(dd=lfilter(*LEAD, un), dc=um, dm=um, am=0 * um, m_hat=0 * um, fm=d['fm'], dd_pause_enable_log=d['dd_pause_enable_log']).items():
                     g[k] = x[None]
                 g['robin_log'], g['dual_rate_log'] = d['log'].T, steps.T.astype(float)
-                for k, x in dict(hinge_strength=.1, dual_rate_period=4, robin_source=1, intensity_factor=.25, dual_rate=dual).items():
+                for k, x in dict(hinge_strength=.1, dual_rate_period=4, robin_source=0, intensity_factor=.25, dual_rate=dual).items():
                     g[f'hs/{k}'] = np.array([[x]], float)
+                for k, x in law.items():
+                    g[f'hs_robin/{k}'] = np.atleast_2d(x)
             return f'{tmp}/{name}.mat'
         good, single = write('good', pub), write('single', pub, 0.)
         bad = pub.copy()
@@ -276,7 +304,7 @@ def selftest():
     assert a['replay agrees'] and a['events']['extended_solves'] == a['events']['replay']['extended_solves'], a['events']
     assert not b['replay agrees'] and b['events']['largest_coarse_step_samples'] == 12, b['events']
     assert a['difference between the repeated tests']['original time axis [%]'] < 1e-9
-    assert a['ranges [k0 of SP5]']['robin'] == [round(4.5 / K_SP5, 3)] * 2 and not a['in the range of the common Lyapunov function']['elastic_frame']
+    assert abs(a['ranges [k0 of SP5]']['robin'][0] - 5.5 / K_SP5) < .03 and not a['in the range of the common Lyapunov function']['elastic_frame']
     print(json.dumps(a, indent=1))
     print('SELF-TEST PASSED')
 

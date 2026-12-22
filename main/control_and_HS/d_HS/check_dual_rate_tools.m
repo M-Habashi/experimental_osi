@@ -5,6 +5,8 @@
 %    of the simulations (stored u_N, conventional and Robin-Dirichlet coupling).
 % 2) check_hs_multirate: against the single-rate solver step_HS_nonlinear and the
 %    single-rate R-D block, pause, and every stop condition (codes 1 to 6).
+%    Adaptive law of tests 14a and 14b: the same K_R as the single-rate R-D block at
+%    every sample, and a dual-rate u_N close to the single-rate one.
 % 3) The settings refuse unknown tests and tests without go or timing files; the
 %    go decision and the timing verdict give the expected results.
 clear
@@ -19,7 +21,7 @@ ref = load(fullfile(project_root, 'saved_results', 'dual_rate_reference', 'sp5_c
 fem = loadFemDefinition(project_root, false, fullfile(project_root, 'saved_results', 'fem', 'fem_sp5_g1_roller.mat'));
 hs = build_hs_model(fem, 'el_centro', 0.25, 1, 1, project_root);
 hs.hinge_strength = 0.1;
-prm = struct('external_K', true, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
+prm = struct('external_K', true, 'adapt_K', false, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
 for elements = [1 4]
     mr = prepare_hs_multirate(hs, 1/2048, elements, 4, 4, 1, Inf);
     [u1, ~, s1] = replay_hs_multirate(mr, ref.fm, 0, [], ref.dm, 0*ref.k_ext, prm);
@@ -31,6 +33,24 @@ end
 
 %% 2) Single-rate solver, single-rate R-D block, pause and stop conditions
 check_hs_multirate(hs, ref.fm, 1);
+
+%% Adaptive law (robin_source 0) against the single-rate R-D block, elastic frame
+hs.robin_override = struct('eta_M', 0, 'eta_C', 0, 'eta_K', 1, 'adapt_M', false, 'adapt_K', true, ...
+    'K_cal', 8121605.67076872, 'K_min', 0, 'K_max', 8676929.13543667, 'M0', 29.30144918, 'M_phys', [19.04594197 39.55695640]);
+he = hs; he.hinge_strength = 1; he.ag = 0*he.ag;       % ground motion off: the start of the records differs by one period
+law = step_HS_robin('params', he, 1/2048, struct('mass', 29.3, 'damping', 2046, 'stiffness', 8.12e6), hs.robin_override);
+n = numel(ref.dm); am = gradient(gradient(ref.dm))*2048^2/1000; k_ext = zeros(n, 1); K_1 = k_ext; u_1 = k_ext;
+clear robin_adaptive_stiffness hybrid_simulation_robin_runtime
+for k = 1:n
+    k_ext(k) = robin_adaptive_stiffness(ref.fm(k), ref.dm(k)/1000, am(k), 30, 0, law);
+    [u_1(k), st] = hybrid_simulation_robin_runtime(ref.fm(k), ref.dm(k)/1000, am(k), 30, 0, law, he.time, he.ag, 1);
+    K_1(k) = st.K_R;
+end
+clear robin_adaptive_stiffness hybrid_simulation_robin_runtime
+[u_4, ~, ~, ~, K_4] = replay_hs_multirate(prepare_hs_multirate(he, 1/2048, 1, 4, 4, 1, Inf), ref.fm, 0, [], ref.dm, k_ext, law);
+fprintf('adaptive law: K_R %.2f to %.2f kN/mm, difference to the single-rate block %.1e N/m; u_N differs by %.2f %% RMS\n', ...
+    min(K_1)/1e6, max(K_1)/1e6, max(abs(K_4 - K_1)), 100*norm(u_4 - u_1)/norm(u_1))
+assert(max(abs(K_4 - K_1)) < 1e-3 && min(K_1) < 0.9*max(K_1) && norm(u_4 - u_1) < 0.03*norm(u_1))
 
 %% 3) Settings, go decision and timing verdict
 folder = tempname;
@@ -50,7 +70,7 @@ assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
-assert(s.dual_rate_elements == 1 && s.robin_source == 1 && s.command_gain == 1 && s.guard_mm == 2.5)
+assert(s.dual_rate_elements == 1 && s.robin_source == 0 && s.command_gain == 1 && s.guard_mm == 2.5)
 s = dual_rate_settings(hs, '14d', folder);
 assert(s.robin_source == -1 && s.command_gain == 1 && s.hinge_strength == 1)
 % Runs that must fail (output suppressed, so that no FAIL is printed here)
@@ -62,6 +82,8 @@ for k = 1:numel(bad)
 end
 [~, r] = evalc('timingVerdict([0.6 0.75 0.6].*period, period, [0.7 0.7 0.85], name, run)'); assert(~r.pass)
 [~, r] = evalc('timingVerdict([0.6 0 0.6].*period, period, [0.7 0.7 0.85], name, run)'); assert(~r.pass)
+other = hs; other.robin_override.K_cal = 6.97e6;
+assert(isRefused(@() dual_rate_settings(other, '14a', folder)), 'Another adaptive law must be refused.')
 for v = {[6.79 45.5], [9 28]}                  % too heavy, too stiff
     [~, r] = evalc('dual_rate_go(v{1}(1), v{1}(2), folder)');
     assert(isempty(r.tests) && refused('14d'))

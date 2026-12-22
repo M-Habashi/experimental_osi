@@ -44,7 +44,7 @@ assert(sta.ok == 1 && stc.ok == 1 && isequal(dda, dd0) && isequal(ddc, dd0) && s
 % 5. Robin-Dirichlet term (implicit). Exact: the replay with K_R equals a conventional replay with the interface force
 %    fm + K_R*(u_N - dm). Against the single-rate block step_HS_robin on the elastic frame: the difference stays that of the
 %    dual-rate integration without the Robin term.
-prm = struct('external_K', true, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
+prm = struct('external_K', true, 'adapt_K', false, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
 K = 5e6; kx = K*ones(n, 1); dm = 0.9*[zeros(50, 1); dd1(1:end-50)];       % measured displacement: smaller and 24 ms late
 mr = prepare_hs_multirate(hs, dt, n_sub, 4, 4, 1, Inf);
 [ddr, ~, sr, tr, KR] = replay_hs_multirate(mr, fm, 0, [], dm, kx, prm);

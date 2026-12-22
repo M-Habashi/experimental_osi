@@ -13,14 +13,16 @@ more periods, and the next coarse step is longer.
 | Test | Coupling | `robin_source` | Hinge strength | Reason |
 |---|---|---|---|---|
 | 14d | Conventional | -1 | 1 (as designed) | Same frame and coupling as test 3. No hinge yields. The difference to test 3 contains the error of the dual-rate integration, the frame implementation, the timing, the scatter between tests, and a change of the specimen. |
-| 14a | Adaptive R-D, least-squares stiffness | 1 | 1 (as designed) | Same frame as test 4. The coupling differs a little: test 4 used the adaptive law of `step_HS_robin`. In test 4 the logged least-squares stiffness differs from that law by 2 to 3 % RMS during the motion. |
-| 14b | Adaptive R-D, least-squares stiffness | 1 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
+| 14a | Adaptive R-D, law of test 4 | 0 | 1 (as designed) | Same frame, coupling law and law parameters as test 4. The difference to test 4 contains the same parts as that of 14d to test 3. |
+| 14b | Adaptive R-D, law of test 4 | 0 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 
 All use El Centro x 0.25, command gain 1, no added delay and no compensator. The strength 0.1 is a test of the solver and not
 a property of the designed frame, which reaches 0.2 of the plastic moment only.
 
-The Robin stiffness is the least-squares estimate at 256 Hz. No network is needed, and the dual-rate tests skip it:
+The Robin stiffness in 14a and 14b follows the adaptive law of the nonlinear R-D paper with the settings of test 4 (`robin_override`: K_cal 8.12, limits 0 and 8.68 kN/mm):
+a recursive least-squares fit f = K u + b, inertia removed from the force, memory 0.5 s, update every 20 ms. `robin_adaptive_stiffness.m` calls `step_HS_robin` for it in
+the 2048 Hz task. Column 9 of `result.robin_log` (`k_ext`) is not used in these tests. No network is needed, and the dual-rate tests skip it:
 on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_20261222.md`, section 2), which leaves no room for the solver. Columns 3 to 6 of
 `result.robin_log` are therefore NaN in these tests. The event-triggered update of the Robin stiffness (10 % band) in the
 multi-time-step report is not in the laboratory code, so these tests cannot show it.
@@ -54,14 +56,14 @@ Specimen of 1.03 to 1.12 x SP5, two actuator models that agree with test 1:
 | Test | J_N [%] | J_P [%] | Largest gap [mm] | Peak u_N [mm] | Solves longer than one period |
 |---|---|---|---|---|---|
 | 14d | 37 to 39 | 62 | 2.10 to 2.13 | 3.16 to 3.21 | 0 |
-| 14a | 7.6 to 7.9 | 65 | 1.57 to 1.62 | 2.43 to 2.51 | 0 |
-| 14b | 6.6 to 6.8 | 64 | 1.20 to 1.25 | 1.66 to 1.72 | 19 to 25 |
+| 14a | 7.5 to 7.9 | 65 | 1.57 to 1.62 | 2.43 to 2.52 | 0 |
+| 14b | 6.6 to 6.8 | 64 | 1.20 to 1.25 | 1.66 to 1.73 | 18 to 26 |
 | 14c | 35 to 37 | 59 | 1.57 to 1.58 | 2.09 to 2.14 | 22 to 23 |
 
 J_N and J_P are the errors of u_N and u_m against the reference structure. Measured with the single-rate model today: test 3 J_N 34.6 %, J_P 61.9 %, gap 2.06 mm;
 test 4 J_N 6.5 %, J_P 64.5 %, gap 1.65 mm.
-Simulated range: 36 runs with 0.9 to 1.25 x SP5 and a specimen mass of 21 to 35 kg. All decayed after the motion, none had a solver failure. Largest gap 2.17 mm
-(limit 2.5 mm), longest coarse step 8 samples (limit 16). No added delay and no scatter of the actuator beyond the two models was simulated at gain 1.
+Simulated range: 0.9 to 1.25 x SP5, 24 runs with the adaptive law (14a, 14b) and the conventional runs of 14c and 14d, specimen mass 21 to 35 kg. All decayed after the motion,
+none had a solver failure. Largest gap 2.17 mm (limit 2.5 mm), longest coarse step 12 samples (limit 16). The law used the nominal mass in the simulation, not the logged estimate `m_hat`. No added delay and no scatter of the actuator beyond the two models was simulated at gain 1.
 
 Critical time delay (smallest added delay for which the linear loop becomes unstable; gain 1, coarse steps of 4, 8 and 16 samples, stiffness 0.7 to 1.25 x SP5,
 21 to 35 kg): at least 68 ms conventional and at least 84 ms with K_R = 0.5 k. Exception: the least favourable actuator and specimen model that agrees with test 1 (28 kg, damping
@@ -99,7 +101,7 @@ exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Not verified before this day
-- `check_dual_rate_tools` passed on 22 December in MATLAB R2026a, also after the change to gain 1 and least squares: the laboratory code gives the u_N of the simulation code
+- `check_dual_rate_tools` passed on 22 December in MATLAB R2026a, also after the change to gain 1 and to the adaptive law of test 4 (K_R equal to that of the single-rate block): the laboratory code gives the u_N of the simulation code
   within 1e-11 mm for conventional and R-D coupling, and all six guard codes and the refusals work. It has not run in R2020b.
 - The installer worked on a scratch copy of today's lab model (31 log columns, 33 after the installation) in R2026a (all lines connected, original file unchanged), and the blocks gave the replay
   within 1e-11 mm in a scratch model. The installer in R2020b, the build, and every execution time on the target are open.
