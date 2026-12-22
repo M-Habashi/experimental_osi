@@ -278,6 +278,9 @@ hs_robin_source = hs.robin_source;
 hs_delay_cmd_n = floor(1e-3*hs.delay_cmd_ms/dt); % never above the requested delay
 hs_delay_ref_n = floor(1e-3*hs.delay_ref_ms/dt);
 
+% SP5 rig: use its actuator model when the file is on this PC (it is not in git).
+sp5_tf = fullfile(projectFolder, 'saved_results', 'exp_tf', 'tf_sp5_g1_20261130_164320.mat');
+if ~contains(hs.exp_tf_file, 'sp5') && isfile(sp5_tf), hs.exp_tf_file = sp5_tf; end
 sol_osi_setup = prepare_sol_osi_runtime(projectFolder, dt, hs, pid_values);
 exp_tf_file = sol_osi_setup.exp_tf_file;
 exp_tf_name = sol_osi_setup.exp_tf_name;
@@ -380,7 +383,7 @@ fprintf(['  Robin source %d, guard %.3g mm, added delay %d (command) / %d ' ...
     '(reference) steps, compensator %d\n'], hs_robin_source, ...
     hs_robin.guard_mm, hs_delay_cmd_n, hs_delay_ref_n, hs.feedforward)
 if ~contains(exp_tf_name, 'sp5')
-    warning('exp_tf_file is %s, not a model of the SP5 rig.', exp_tf_name)
+    warning('exp_tf_file is %s, not a model of the SP5 rig. Keep the OSI gain off.', exp_tf_name)
 end
 continue_prompt = sprintf(['Continue and open Simulink? ' ...
     '(OSI minimum factor %.6g) (y/n): '], sol_osi_setup.gain_min);

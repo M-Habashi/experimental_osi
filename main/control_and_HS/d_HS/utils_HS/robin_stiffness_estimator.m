@@ -53,7 +53,9 @@ end
 
 out = [last, km, q05, q95, q10, double(oor), double(valid)];
 k = [last, q10, max(km, 0)];
-if source >= 1 && source <= 4 && valid
+% A flow estimate beyond the training range counts as invalid: the guard stops
+% the test if it lasts 1 s.
+if source >= 1 && source <= 4 && valid && ~(oor && source >= 3)
     k_ext = 1e6*k(round(source));
 else
     k_ext = NaN;
