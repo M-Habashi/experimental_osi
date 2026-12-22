@@ -14,6 +14,9 @@ if isfield(result, 'hs_robin_enable') && ~result.hs_robin_enable
 end
 if isfield(result, 'hs_robin') && ~isempty(result.hs_robin)
     prm = result.hs_robin;
+    % Results saved before the external Robin stiffness and the guard.
+    if ~isfield(prm, 'external_K'), prm.external_K = false; end
+    if ~isfield(prm, 'guard_mm'), prm.guard_mm = Inf; end
     return
 end
 if ~isfield(hs, 'robin_enable') || ~hs.robin_enable
