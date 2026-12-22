@@ -2,19 +2,22 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %DUAL_RATE_SETTINGS Complete settings of the dual-rate tests; nothing else is admitted.
 %   timing, timing1: execution time without actuator motion (hydraulics OFF),
 %                    with 4 elements or 1 element per member
-%   14a: Robin-Dirichlet, frame as designed (no hinge yields)
-%   14b: Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
+%   14a: adaptive Robin-Dirichlet, frame as designed (no hinge yields)
+%   14b: adaptive Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
 %   14c: conventional coupling, hinge strength 0.1
+%   14d: conventional coupling, frame as designed
+% The Robin stiffness is the least-squares estimate (robin_source 1). The network
+% in the estimator file runs in every test, but its output is not used.
 % Every field that affects the loop is overwritten, so only the simulated
-% combinations can run. Tests 14a to 14c need the files of today written by
+% combinations can run. Tests 14a to 14d need the files of today written by
 % dual_rate_go and dual_rate_timing_check, and use the mesh that passed.
-names = {'timing', 'timing1', '14a', '14b', '14c'};
+names = {'timing', 'timing1', '14a', '14b', '14c', '14d'};
 k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
-source = [-1 -1 3 3 -1];
-strength = [0.05 0.05 1 0.1 0.1];
+source = [-1 -1 1 1 -1 -1];
+strength = [0.05 0.05 1 0.1 0.1 1];
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
-    'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 2, 'force_sign', 1, ...
+    'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 1, 'force_sign', 1, ...
     'structural_model', 'bilinear_hinges', 'robin_enable', 1, 'robin_pretest_file', '', ...
     'robin_source', source(k), 'robin_estimator_file', 'sp5_g2.mat', 'guard_mm', 2.5, ...
     'osc_mm', 0.12, 'delay_cmd_ms', 0, 'delay_ref_ms', 0, 'feedforward', false, ...

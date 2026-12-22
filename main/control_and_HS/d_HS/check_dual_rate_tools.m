@@ -1,4 +1,4 @@
-%% CHECK THE DUAL-RATE TOOLS (tests 14a to 14c)
+%% CHECK THE DUAL-RATE TOOLS (tests 14a to 14d)
 % Run once after updating the branch (R2020b or later), after
 % check_robin_tools.m. No target and no Simulink model are needed.
 % 1) hs_multirate_interface and hs_multirate_solve against the implementation
@@ -39,9 +39,9 @@ cleanup = onCleanup(@() rmdir(folder, 's'));
 s = dual_rate_settings(hs, 'timing', folder);
 assert(s.command_gain == 0 && isinf(s.guard_mm) && s.dual_rate_elements == 4)
 refused = @(test) isRefused(@() dual_rate_settings(hs, test, folder));
-assert(refused('14d') && refused('14a'), 'An unknown test, or a test without a go decision, must be refused.')
-r = dual_rate_go(1.2*6.788, 45.5, folder);
-assert(isequal(r.tests, {'14a', '14b'}) && refused('14a'), 'A test without a timing check must be refused.')
+assert(refused('14e') && refused('14a'), 'An unknown test, or a test without a go decision, must be refused.')
+r = dual_rate_go(7.5, 28, folder);
+assert(isequal(r.tests, {'14a', '14b', '14c', '14d'}) && refused('14a'), 'A test without a timing check must be refused.')
 period = [1 4 8]/2048;
 run = struct('stopped', '', 'trip', 0, 'long_solves', 9, 'seconds', 130, 'duration', 130);
 name = {'base rate', 'solver', 'estimator'};
@@ -50,8 +50,9 @@ assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
-assert(s.dual_rate_elements == 1 && s.robin_source == 3 && s.command_gain == 2 && s.guard_mm == 2.5)
-assert(refused('14c'), 'Test 14c must be refused above 1.1 x SP5.')
+assert(s.dual_rate_elements == 1 && s.robin_source == 1 && s.command_gain == 1 && s.guard_mm == 2.5)
+s = dual_rate_settings(hs, '14d', folder);
+assert(s.robin_source == -1 && s.command_gain == 1 && s.hinge_strength == 1)
 % Runs that must fail (output suppressed, so that no FAIL is printed here)
 bad = {struct('stopped', 'Overload'), struct('trip', 5), struct('long_solves', 0), struct('seconds', 60)};
 for k = 1:numel(bad)
@@ -61,7 +62,10 @@ for k = 1:numel(bad)
 end
 [~, r] = evalc('timingVerdict([0.6 0.75 0.6].*period, period, [0.7 0.7 0.85], name, run)'); assert(~r.pass)
 [~, r] = evalc('timingVerdict([0.6 0 0.6].*period, period, [0.7 0.7 0.85], name, run)'); assert(~r.pass)
-[~, r] = evalc('dual_rate_go(6.79, 60, folder)'); assert(isempty(r.tests))
+for v = {[6.79 45.5], [9 28]}                  % too heavy, too stiff
+    [~, r] = evalc('dual_rate_go(v{1}(1), v{1}(2), folder)');
+    assert(isempty(r.tests) && refused('14d'))
+end
 disp('All dual-rate checks passed.')
 
 function tf = isRefused(f)

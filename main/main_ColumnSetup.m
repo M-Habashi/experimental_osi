@@ -48,11 +48,12 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'sp5_test08_northridge_conv';
+test_type = 'sp5_test10_conv_repeat';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
-% SP5 test 8: conventional RTHS, Northridge x 0.1925, gain 1.
+% SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
+% Tests 14a to 14d: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -61,8 +62,8 @@ hs = struct( ...
     'exp_tf', 'tf_sp4_20261116_130910.mat'), ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
-    'earthquake_type', 'northridge', ... % Field name in input_signals/earthquakes.mat.
-    'intensity_factor', 0.1925, ...  % Earthquake acceleration multiplier.
+    'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
+    'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
     'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
     'command_gain', 1.0, ...      % Gain 2 is not shown to be stable for this specimen.
@@ -114,9 +115,11 @@ hs.sol_osi_override = struct( ...
 % settings above by the simulated ones of that test. Enter keeps them.
 hs.dual_rate = 0;
 dual_rate_test = strtrim(input( ...
-    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c): ', 's'));
+    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d): ', 's'));
 if ~isempty(dual_rate_test)
     hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
+    test_type = ['sp5_test' dual_rate_test '_dual_rate'];
+    testname = test_type;
 end
 
 

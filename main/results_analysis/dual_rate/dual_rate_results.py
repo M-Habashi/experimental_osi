@@ -1,6 +1,6 @@
-"""Results of the dual-rate tests 14a to 14c for the multi-time-step report (analysis workstation, Python).
+"""Results of the dual-rate tests 14a to 14d for the multi-time-step report (analysis workstation, Python).
 
-    python dual_rate_results.py RECORD.mat [--single TEST6.mat] [--repeat TEST3.mat TEST10.mat] [--k0 6.79] [--out FOLDER]
+    python dual_rate_results.py RECORD.mat [--single TEST4.mat] [--repeat TEST3.mat TEST10.mat] [--k0 6.79] [--out FOLDER]
     python dual_rate_results.py --selftest
 
 Reads the record saved by main_ColumnSetup.m (v7.3). The coarse steps come from the log of the target (dual_rate_log). The dual-rate
@@ -15,7 +15,7 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
   events    solves, extended solves, largest coarse step, active-set iterations, yielded member ends, guard code
   ranges    applied Robin stiffness, posterior mean and 5 to 95 % quantiles of the tangent stiffness while the specimen moves [k0 of SP5],
             and whether each quantity stayed in the range of the common Lyapunov function (CERTIFIED)
-  --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a: test 6). Both records start at the start of
+  --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a: test 4, 14d: test 3). Both records start at the start of
             the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
   --repeat  the same two values between two repeated single-rate tests (tests 3 and 10): the scatter that a difference has to exceed
@@ -42,7 +42,7 @@ import transfer_system as TS  # noqa: E402
 RS, FS = HF.RS, 2048
 K_SP5 = 6.788                                                       # [kN/mm]
 AFTER = round(.1 * FS)                                              # samples after an extended coarse step
-CERTIFIED = dict(coarse_steps=(4, 8, 12), K_R=(0., 1.1), k_t=(.28, 1.02))      # MTS_RTHS/trail16, gain 2, elastic frame
+CERTIFIED = dict(coarse_steps=(4, 8, 12), K_R=(0., 1.1), k_t=(.28, 1.02))      # MTS_RTHS/trail16, gain 2, elastic frame: not valid for the tests at gain 1
 LEAD = TS.D['compensator']['b'], TS.D['compensator']['a']           # lead filter pl_sp4_codesign.mat
 
 
@@ -106,7 +106,7 @@ def read(path):
             and 'MATLAB_empty' not in r['dual_rate_log'].attrs else None
         num = lambda k, default: float(np.asarray(r['hs'][k]).ravel()[0]) if k in r['hs'] else default
         d.update(strength=num('hinge_strength', 1.), period=int(num('dual_rate_period', 4)), source=int(num('robin_source', 0)),
-                 intensity=num('intensity_factor', .25), dual=num('dual_rate', 0.) > 0)
+                 intensity=num('intensity_factor', .25), gain=num('command_gain', 1.), dual=num('dual_rate', 0.) > 0)
         if 'dual_rate_test' in r['hs']:
             d['test'] = ''.join(chr(c) for c in np.asarray(r['hs']['dual_rate_test']).ravel())
     return d
@@ -219,7 +219,7 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
         tangent_posterior_5_to_95=span(d['log'][ok, 3], d['log'][ok, 4]))
     inside = lambda x, lim: None if x is None else bool(x[0] >= lim[0] and x[1] <= lim[1])
     r['in the range of the common Lyapunov function'] = dict(
-        coarse_steps=set(r['events']['coarse_steps_samples']) <= set(CERTIFIED['coarse_steps']), robin=inside(g['robin'], CERTIFIED['K_R']),
+        command_gain=d.get('gain') == 2, coarse_steps=set(r['events']['coarse_steps_samples']) <= set(CERTIFIED['coarse_steps']), robin=inside(g['robin'], CERTIFIED['K_R']),
         tangent_posterior_mean=inside(g['tangent_posterior_mean'], CERTIFIED['k_t']),
         tangent_posterior_5_to_95=inside(g['tangent_posterior_5_to_95'], CERTIFIED['k_t']), elastic_frame=r['ends_yielded'] == 0)
     if single:
@@ -254,7 +254,7 @@ def selftest():
     rng = np.random.default_rng(1)
     um = 1.5 * np.sin(2 * np.pi * 2.4 * np.arange(n) / FS) * np.minimum(np.arange(n) / FS / 8, 1)
     d = dict(dm=um, fm=5.5e3 * um + rng.normal(0, 5, n), dd_pause_enable_log=(np.arange(n) < 1003).astype(float), log=np.zeros((n, 10)),
-             strength=.1, period=4, source=3, intensity=.25)
+             strength=.1, period=4, source=1, intensity=.25)
     d['log'][:, 2:6] = np.array([5., 4., 6., 4.5])
     d['log'][:, 7:9] = 1., 4.5e6
     un, start, s, pub, _ = replay(d)
@@ -266,7 +266,7 @@ def selftest():
                 for k, x in dict(dd=lfilter(*LEAD, un), dc=um, dm=um, fm=d['fm'], dd_pause_enable_log=d['dd_pause_enable_log']).items():
                     g[k] = x[None]
                 g['robin_log'], g['dual_rate_log'] = d['log'].T, steps.T.astype(float)
-                for k, x in dict(hinge_strength=.1, dual_rate_period=4, robin_source=3, intensity_factor=.25, dual_rate=dual).items():
+                for k, x in dict(hinge_strength=.1, dual_rate_period=4, robin_source=1, intensity_factor=.25, dual_rate=dual).items():
                     g[f'hs/{k}'] = np.array([[x]], float)
             return f'{tmp}/{name}.mat'
         good, single = write('good', pub), write('single', pub, 0.)
