@@ -318,7 +318,8 @@ if hs.robin_source ~= 0
     hs_robin.adapt_K = false;
     [hs_robin.eta_M, hs_robin.eta_C, hs_robin.eta_K] = deal(0);
     hs_robin.K_min = 0;
-    hs_robin.K_max = 1.5e6*robin_est.K0;
+    % With the compensator, the small-gain condition holds for K_R up to 1.0 K0 (SP5, gain 2).
+    hs_robin.K_max = (1.5 - 0.5*double(hs.feedforward))*1e6*robin_est.K0;
 end
 hs_robin.guard_mm = hs.guard_mm;
 hs_robin.osc_mm = hs.osc_mm;
