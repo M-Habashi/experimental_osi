@@ -20,8 +20,9 @@ more periods, and the next coarse step is longer.
 All use El Centro x 0.25, command gain 1, no added delay and no compensator. The strength 0.1 is a test of the solver and not
 a property of the designed frame, which reaches 0.2 of the plastic moment only.
 
-The Robin stiffness is the least-squares estimate at 256 Hz. No network is needed: the network of `sp5_g2.mat` still runs in the
-estimator block, but its output is not used. The event-triggered update of the Robin stiffness (10 % band) in the
+The Robin stiffness is the least-squares estimate at 256 Hz. No network is needed, and the dual-rate tests skip it:
+on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_20261222.md`, section 2), which leaves no room for the solver. Columns 3 to 6 of
+`result.robin_log` are therefore NaN in these tests. The event-triggered update of the Robin stiffness (10 % band) in the
 multi-time-step report is not in the laboratory code, so these tests cannot show it.
 
 ## 2. Preparation on the lab PC (R2020b, in this order)
@@ -33,7 +34,8 @@ multi-time-step report is not in the laboratory code, so these tests cannot show
    is not changed.
 4. Hydraulic supply OFF. Run `main_ColumnSetup`, answer `timing` at the prompt "Dual-rate test". The script builds, loads and
    runs the model for 130 s and prints PASS or FAIL. Stop the model before the hydraulic supply is switched on: the controller
-   integrates during this check. Time: build + 4 min.
+   integrates during this check. Time: build + 4 min. The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
+   `model_ColumnSetup_00`, without the 512 Hz solver.
 5. `dual_rate_go(7.5, 28)`: stiffness [kN/mm] and mass [kg] of test 1 by least squares (1.10 x SP5; mass 21 to 35 kg depending on the
    frequency band). It must print GO for all four tests. Do not use the values printed by `pretest.py`.
 

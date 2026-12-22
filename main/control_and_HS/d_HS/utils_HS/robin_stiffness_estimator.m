@@ -5,7 +5,8 @@ function [k_ext, out] = robin_stiffness_estimator(y, source, E)
 % E.K0 [kN/mm], E.KF_*: Kalman filter settings).
 % source: 0 = none (NaN, step_HS_robin keeps its own law), 1 = least-squares
 % secant, 2 = Kalman filter, 3 = interval-scaled 10 % quantile of the stiffness
-% flow, 4 = posterior mean of the flow. All estimators run in every test.
+% flow, 4 = posterior mean of the flow. All estimators run in every test, unless
+% E.network = 0 (dual-rate tests): then the flow is skipped, its outputs are NaN.
 % k_ext [N/m]; out = [LS, KF, flow mean, q05, q95, calibrated q10] [kN/mm],
 % then out-of-range and valid flags. The states restart when the loop closes.
 %#codegen
@@ -22,7 +23,13 @@ if start
 end
 % The compensator input (fifth) is zero on purpose, also with compensation: the
 % network was trained with this input at zero.
-[km, q05, q95, q10, oor, valid] = rths_posterior_step(y(1), y(2), y(3), y(4), 0, E.P, start);
+if isfield(E, 'network') && E.network < 0.5
+    [km, q05, q95, q10] = deal(NaN);
+    oor = false;
+    valid = all(isfinite(y(1:4)));
+else
+    [km, q05, q95, q10, oor, valid] = rths_posterior_step(y(1), y(2), y(3), y(4), 0, E.P, start);
+end
 
 if valid && closed > 0.5
     um = y(2); fm = y(3);

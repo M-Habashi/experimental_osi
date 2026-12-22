@@ -287,6 +287,7 @@ if hs.feedforward
     hs_ff_den = robin_est.ff_den;
 end
 robin_est = rmfield(robin_est, {'ff_num', 'ff_den'});
+robin_est.network = double(~hs.dual_rate || hs.robin_source >= 3); % 3.7 of 3.9 ms on the target
 assert(any(hs.robin_source == -1:4), 'hs.robin_source must be -1 to 4.')
 assert(hs.robin_enable == 1, 'The guard acts in the R-D block only: set robin_enable = 1.')
 assert(all([hs.delay_cmd_ms, hs.delay_ref_ms] >= 0) ...

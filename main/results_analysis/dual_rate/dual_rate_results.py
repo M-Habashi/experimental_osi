@@ -213,7 +213,7 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
     # ranges of the stiffnesses against those of the common Lyapunov function
     v = np.abs(np.gradient(sosfiltfilt(butter(2, 5, fs=FS, output='sos'), um)) * FS)
     ok = (v > 1.) & active & (d['log'][:, 7] > 0) & (np.arange(len(um)) >= w.start) & (np.arange(len(um)) < w.stop)
-    span = lambda lo, hi: [round(float(np.nanmin(lo)) / K_SP5, 3), round(float(np.nanmax(hi)) / K_SP5, 3)] if ok.any() else None
+    span = lambda lo, hi: [round(float(np.nanmin(lo)) / K_SP5, 3), round(float(np.nanmax(hi)) / K_SP5, 3)] if np.isfinite(lo).any() else None
     r['ranges [k0 of SP5]'] = g = dict(
         robin=[round(float(f(kr[w])) / 1e6 / K_SP5, 3) for f in (np.min, np.max)], tangent_posterior_mean=span(d['log'][ok, 2], d['log'][ok, 2]),
         tangent_posterior_5_to_95=span(d['log'][ok, 3], d['log'][ok, 4]))
