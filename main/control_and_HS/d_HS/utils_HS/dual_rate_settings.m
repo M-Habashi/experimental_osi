@@ -1,0 +1,49 @@
+function hs = dual_rate_settings(hs, test, project_folder)
+%DUAL_RATE_SETTINGS Complete settings of the dual-rate tests; nothing else is admitted.
+%   timing, timing1: execution time without actuator motion (hydraulics OFF),
+%                    with 4 elements or 1 element per member
+%   14a: Robin-Dirichlet, frame as designed (no hinge yields)
+%   14b: Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
+%   14c: conventional coupling, hinge strength 0.1
+% Every field that affects the loop is overwritten, so only the simulated
+% combinations can run. Tests 14a to 14c need the files of today written by
+% dual_rate_go and dual_rate_timing_check, and use the mesh that passed.
+names = {'timing', 'timing1', '14a', '14b', '14c'};
+k = find(strcmp(test, names));
+assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
+source = [-1 -1 3 3 -1];
+strength = [0.05 0.05 1 0.1 0.1];
+fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
+    'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 2, 'force_sign', 1, ...
+    'structural_model', 'bilinear_hinges', 'robin_enable', 1, 'robin_pretest_file', '', ...
+    'robin_source', source(k), 'robin_estimator_file', 'sp5_g2.mat', 'guard_mm', 2.5, ...
+    'osc_mm', 0.12, 'delay_cmd_ms', 0, 'delay_ref_ms', 0, 'feedforward', false, ...
+    'dual_rate', 1, 'dual_rate_test', test, 'dual_rate_period', 4, ...
+    'dual_rate_elements', 4, 'hinge_strength', strength(k));
+fixed.fem_file = fullfile(project_folder, 'saved_results', 'fem', 'fem_sp5_g1_roller.mat');
+fixed.phase_lead_file = fullfile(project_folder, 'saved_results', 'phase_lead', 'pl_sp4_codesign.mat');
+if k <= 2
+    % The gap grows because the actuator does not move: guard off, command gain 0.
+    fixed.command_gain = 0;
+    [fixed.guard_mm, fixed.osc_mm] = deal(Inf);
+    if k == 2, fixed.dual_rate_elements = 1; end
+else
+    folder = fullfile(project_folder, 'saved_results', 'dual_rate');
+    go = readToday(fullfile(folder, 'go.mat'), 'dual_rate_go');
+    assert(any(strcmp(test, go.tests)), 'Test %s: NO-GO for k0 = %.2f kN/mm and m = %.1f kg.', ...
+        test, go.k0/1e6, go.mass)
+    timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
+    assert(timing.pass, 'The last timing check did not pass.')
+    fixed.dual_rate_elements = timing.elements;
+end
+for f = fieldnames(fixed)', hs.(f{1}) = fixed.(f{1}); end
+fprintf('Dual-rate test %s: robin_source %d, hinge strength %.2f, %d element(s) per member, period %d samples\n', ...
+    test, hs.robin_source, hs.hinge_strength, hs.dual_rate_elements, hs.dual_rate_period)
+end
+
+function r = readToday(file, name)
+assert(isfile(file), 'Run %s first (%s is missing).', name, file)
+S = load(file, 'r');
+r = S.r;
+assert(now - r.datenum < 0.75, 'The result of %s is older than 18 hours: run it again.', name)
+end

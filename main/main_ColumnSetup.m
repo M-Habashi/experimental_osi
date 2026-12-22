@@ -109,6 +109,16 @@ hs.sol_osi_override = struct( ...
     'auth', struct());
 
 
+% Dual-rate tests (docs/procedure/Dual_rate_tests_14.md). A name replaces the
+% settings above by the simulated ones of that test. Enter keeps them.
+hs.dual_rate = 0;
+dual_rate_test = strtrim(input( ...
+    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c): ', 's'));
+if ~isempty(dual_rate_test)
+    hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
+end
+
+
 %% Simulation Parameters
    
 % Sampling Variables
@@ -242,7 +252,12 @@ hs_force_sign_codegen = hs.force_sign;
 % Nonlinear numerical sub (numeric-only, compile-time constant); the
 % Hybrid Simulation block runs it when hs_nl_enable is 1.
 hs_nl = rmfield(prepare_hs_nonlinear(hs, dt, 'num'), {'kind', 'labels'});
-hs_nl_enable = double(is_hs_nonlinear(hs));
+hs_nl_enable = double(is_hs_nonlinear(hs) && ~hs.dual_rate);
+hs_model = 'model_ColumnSetup_00';
+if hs.dual_rate
+    hs_model = 'model_ColumnSetup_dualrate';
+    assert(isfile(fullfile(projectFolder, [hs_model '.slx'])), 'Run add_hs_multirate_block first.')
+end
 
 % Stiffness-only Robin operator. Without a pretest file, robin_override
 % (eta_K times the specimen-file stiffness, adaptive in [0.3, 1.25] K_cal)
@@ -274,10 +289,21 @@ assert(all([hs.delay_cmd_ms, hs.delay_ref_ms] >= 0) ...
     'An added delay exceeds hs.delay_max_ms.')
 assert(hs.delay_cmd_ms == 0 || hs.delay_ref_ms == 0, ...
     'Add a delay at one location only.')
+if hs.dual_rate
+    % Coarse steps of at most 16 samples, one active-set
+    % iteration per solver period.
+    k_limit = 1.5e6*robin_est.K0;                  % largest admitted stiffness [N/m]
+    if hs.command_gain == 0, k_limit = Inf; end    % timing check: the actuator rests
+    hs_mr = prepare_hs_multirate(hs, dt, hs.dual_rate_elements, hs.dual_rate_period, ...
+        floor(16/hs.dual_rate_period), 1, k_limit);
+end
 hs_robin_source = hs.robin_source;
 hs_delay_cmd_n = floor(1e-3*hs.delay_cmd_ms/dt); % never above the requested delay
 hs_delay_ref_n = floor(1e-3*hs.delay_ref_ms/dt);
 
+% SP5 rig: use its actuator model when the file is on this PC (it is not in git).
+sp5_tf = fullfile(projectFolder, 'saved_results', 'exp_tf', 'tf_sp5_g1_20261130_164320.mat');
+if ~contains(hs.exp_tf_file, 'sp5') && isfile(sp5_tf), hs.exp_tf_file = sp5_tf; end
 sol_osi_setup = prepare_sol_osi_runtime(projectFolder, dt, hs, pid_values);
 exp_tf_file = sol_osi_setup.exp_tf_file;
 exp_tf_name = sol_osi_setup.exp_tf_name;
@@ -349,7 +375,7 @@ disp('                         Test Started                          ')
 disp('===============================================================')
 
 % Type Simulink model name
-model = 'model_ColumnSetup_00';
+model = hs_model;
 % Clearing output variable
 clear logsout
 
@@ -380,7 +406,7 @@ fprintf(['  Robin source %d, guard %.3g mm, added delay %d (command) / %d ' ...
     '(reference) steps, compensator %d\n'], hs_robin_source, ...
     hs_robin.guard_mm, hs_delay_cmd_n, hs_delay_ref_n, hs.feedforward)
 if ~contains(exp_tf_name, 'sp5')
-    warning('exp_tf_file is %s, not a model of the SP5 rig.', exp_tf_name)
+    warning('exp_tf_file is %s, not a model of the SP5 rig. Keep the OSI gain off.', exp_tf_name)
 end
 continue_prompt = sprintf(['Continue and open Simulink? ' ...
     '(OSI minimum factor %.6g) (y/n): '], sol_osi_setup.gain_min);
@@ -398,6 +424,10 @@ osi_gain_enable_parameter = Simulink.Parameter(0);
 osi_gain_enable_parameter.CoderInfo.StorageClass = 'ExportedGlobal';
 assignin(get_param(model, 'ModelWorkspace'), ...
     'osi_gain_enable_initial', osi_gain_enable_parameter);
+if startsWith(dual_rate_test, 'timing')
+    dual_rate_timing_check(tg, model, hs, projectFolder);
+    return
+end
 open_system(model);
 disp('*** Run the Simulink model ***')
 disp('*** Click on "Run on Target" button under the "REAL-TIME" tab ***') 
@@ -410,7 +440,7 @@ pause
 %% Saving Data
 
 projectFolder = fileparts(mfilename('fullpath'));
-model = 'model_ColumnSetup_00';
+model = hs_model;
 
 if ~exist('logsout', 'var')
     fileLogRuns = list(tg.FileLog);
@@ -474,6 +504,11 @@ if size(Results{1}, 2) >= 31
     % valid, k_ext [N/m], guard.
     robin_log = Results{1}(:,22:31);
 end
+dual_rate_log = [];
+if size(Results{1}, 2) >= 33
+    % coarse step [solver periods] and active-set iterations of the last solve
+    dual_rate_log = Results{1}(:,32:33);
+end
 
 units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
     'dd', 'mm', 'dc', 'mm', 'dm', 'mm', ...
@@ -496,7 +531,7 @@ result = struct('t', t, 'dd', dd, 'dc', dc, 'dm', dm, ...
     'b_res', b_res, 'b_fast', b_fast, ...
     'trip_reason', trip_reason, 'valid', valid, ...
     'decision', decision, 'g_armed', g_armed, ...
-    'u_osi', u_osi, 'robin_log', robin_log, ...
+    'u_osi', u_osi, 'robin_log', robin_log, 'dual_rate_log', dual_rate_log, ...
     'units', units, ...
     'Results', Results, 'logsout', logsout, 'testname', testname, ...
     'test_type', test_type, 'model', model, 'runStartTime', runStartTime, ...

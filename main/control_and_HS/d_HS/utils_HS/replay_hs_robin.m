@@ -14,6 +14,8 @@ function out = replay_hs_robin(data, hs, prm)
 %   hs    time [s], ag [m/s^2], time_scale_factor of the run.
 %   prm   step_HS_robin('params', ...) of the run (result.hs_robin, or
 %         robin_params_of_result for older results).
+%   A dual-rate test (hs.dual_rate) replays replay_hs_multirate instead, with the
+%   frame of hs.fem; its floors are those of the last completed solve.
 %   out   d_n_mm (u_I^N), x_n_m and a_n (floors), K_R [N/m], effective_time.
 
 fm = data.fm(:);
@@ -37,6 +39,21 @@ assert(~prm.external_K || any(~isnan(k_ext)), ...
 n = min([numel(fm), numel(dm), numel(am), numel(m_hat), numel(pause_enable), numel(k_ext)]);
 n_floor = prm.n;
 n_dof = size(prm.K, 1);
+
+if isfield(hs, 'dual_rate') && hs.dual_rate
+    mr = prepare_hs_multirate(hs, prm.dt, hs.dual_rate_elements, hs.dual_rate_period, ...
+        floor(16/hs.dual_rate_period), 1, prm.K_max);
+    k_hat = 1e6*data.robin_log(1:n, 1);
+    k_hat(data.robin_log(1:n, 8) < 0.5) = NaN;
+    [d_n, pubs, ~, ~, K_R] = replay_hs_multirate(mr, fm(1:n), k_hat, ...
+        pause_enable(1:n), dm(1:n), k_ext(1:n), prm);
+    floors = repelem(pubs(:, 1:3*n_floor), hs.dual_rate_period, 1);
+    out = struct('d_n_mm', d_n, 'x_n_m', floors(1:n, 1:n_floor), ...
+        'a_n', floors(1:n, 2*n_floor + 1:3*n_floor), 'K_R', K_R, ...
+        'effective_time', prm.dt*cumsum(pause_enable(1:n) == 0), ...
+        'pause_enable', pause_enable(1:n));
+    return
+end
 
 clear hybrid_simulation_robin_runtime          % persistent block state
 reset = onCleanup(@() clear('hybrid_simulation_robin_runtime'));
