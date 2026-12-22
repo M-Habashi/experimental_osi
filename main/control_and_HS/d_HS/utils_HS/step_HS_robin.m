@@ -91,7 +91,9 @@ prm = struct('dt', dt, 'n', hs.n_floor, 'M', hs.M, 'C', hs.C, ...
     'a_rms_min', 0.03, ...        % excitation needed to move M_R [m/s^2]
     'T_power', 0.5, ...           % acceleration-power window [s]
     'external_K', false, ...      % K_R from the k_ext input (adapt_K off)
-    'guard_mm', Inf);             % hold dd if |dd - dm| exceeds it [mm]
+    'guard_mm', Inf, ...          % hold dd if |dd - dm| exceeds it [mm]
+    'osc_mm', Inf, ...            % hold dd if the RMS of dm above 6 Hz exceeds
+    'osc_share', 0.5);            % this [mm] and this fraction of the RMS of dm
 names = fieldnames(override);
 for i = 1:numel(names)
     assert(isfield(prm, names{i}), 'Unknown parameter: %s', names{i})

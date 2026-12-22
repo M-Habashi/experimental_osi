@@ -102,6 +102,22 @@ d1 = hybrid_simulation_robin_runtime(1e3, 0, 0, NaN, 0, pg, t, 0*t, 1, NaN);
 [d2, ~, tripped] = hybrid_simulation_robin_runtime(1e3, 0.01, 0, NaN, 0, pg, t, 0*t, 1, NaN);
 [d3, ~, tripped3] = hybrid_simulation_robin_runtime(-1e3, 0, 0, NaN, 0, pg, t, 0*t, 1, NaN);
 assert(tripped == 1 && tripped3 == 1 && d2 == d1 && d3 == d1, 'The guard should hold and latch dd.')
+% Oscillation check: no trip for a slow motion, trip for the same motion at
+% 8 Hz, trip without a valid external stiffness for more than 1 s.
+pg.guard_mm = Inf;
+pg.osc_mm = 0.12;
+t = (0:1)'*100;
+codes = zeros(1, 3);
+for j = 1:3
+    clear hybrid_simulation_robin_runtime
+    rate = [2.4 8 2.4];
+    k_in = [5e6 5e6 NaN];
+    for n = 1:3/dt
+        [~, ~, codes(j)] = hybrid_simulation_robin_runtime(0, ...
+            5e-4*sin(2*pi*rate(j)*n*dt), 0, NaN, 0, pg, t, 0*t, 1, k_in(j));
+    end
+end
+assert(isequal(codes, [0 2 3]), 'Oscillation or stale-estimate check failed.')
 q = struct('fm', 1e3*[1; 1; 1], 'dm', [0; 0; 0], 'robin_log', repmat([zeros(1, 8), 5e6, 0], 3, 1));
 r5 = replay_hs_robin(q, struct('time', t, 'ag', 0*t, 'time_scale_factor', 1), pe);
 assert(r5.K_R(3) == 5e6, 'The replay should use the logged external K_R.')

@@ -20,6 +20,8 @@ if start
     num = 0; den = 0; v = 0; first = 1; last = E.K0*[1 1];
     s = E.KF_s0(:); C = diag(E.KF_P0(:));
 end
+% The compensator input (fifth) is zero on purpose, also with compensation: the
+% network was trained with this input at zero.
 [km, q05, q95, q10, oor, valid] = rths_posterior_step(y(1), y(2), y(3), y(4), 0, E.P, start);
 
 if valid && closed > 0.5

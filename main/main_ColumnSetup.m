@@ -62,6 +62,7 @@ hs = struct( ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
     'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
     'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
+    'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
     'command_gain', 2.0, ...      % Logged cd_gain once the earthquake was unpaused.
     'force_sign', 1.0, ...         % Use -1 only if force calibration requires it.
@@ -90,10 +91,11 @@ hs = struct( ...
     'robin_source', 0, ...
     'robin_estimator_file', 'sp5_g2.mat', ... % in saved_results/robin_estimator
     'guard_mm', 2.5, ...           % hold dd once |u_N - u_m| exceeds this [mm] (R-D block).
+    'osc_mm', 0.12, ...            % hold dd if the RMS of u_m above 6 Hz exceeds this [mm] and half of the RMS of u_m.
     'delay_cmd_ms', 0, ...         % added delay on the actuator command
     'delay_ref_ms', 0, ...         % added delay on the reference; one of the two only
-    'delay_max_ms', [10 30], ...   % largest admitted [command, reference] delay (SP5, gain 2)
-    'feedforward', false, ...      % feedforward compensator (tests 11 and 12)
+    'delay_max_ms', [4 20], ...    % largest admitted [command, reference] delay (SP5, gain 2)
+    'feedforward', false, ...      % feedforward compensator (test 11 only)
     'osi_gain_initial', 1.0, ...
     'osi_gain_min', 0.1, ...
     'target_outer_ncf', 0.4, ... % SOL_OSI regulated NCF target.
@@ -222,7 +224,7 @@ earthquakes = load(fullfile(projectFolder, 'input_signals', ...
     'earthquakes.mat'), hs.earthquake_type);
 earthquake = earthquakes.(hs.earthquake_type);
 hs.time = earthquake(:, 1) - earthquake(1, 1);
-hs.ag = hs.intensity_factor*earthquake(:, 2);
+hs.ag = hs.intensity_factor*earthquake(:, 2).*(hs.time < hs.motion_end_s);
 
 hs_M = hs.M;
 hs_C = hs.C;
@@ -258,8 +260,9 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
 if hs.feedforward
-    assert(hs.robin_source >= 0 || (hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0), ...
-        'Compensation with conventional coupling (test 12) admits no added delay.')
+    assert(hs.robin_source > 0 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
+        ['The compensator runs with an estimated Robin stiffness and no added delay only: ' ...
+        'with conventional coupling (former test 12) it can oscillate.'])
     hs_ff_num = robin_est.ff_num;
     hs_ff_den = robin_est.ff_den;
 end
@@ -315,6 +318,7 @@ if hs.robin_source ~= 0
     hs_robin.K_max = 1.5e6*robin_est.K0;
 end
 hs_robin.guard_mm = hs.guard_mm;
+hs_robin.osc_mm = hs.osc_mm;
 fprintf(['SOL_OSI setup: step %.3g s, target %.3g, initial %.3g, ' ...
     'minimum %.3g, publish delay %d ticks\n'], sol_osi_setup.cfg.step_s, ...
     sol_osi_setup.target_outer_ncf, sol_osi_setup.gain_initial, ...
@@ -375,6 +379,9 @@ fprintf(['  Robin stiffness: K_cal = %.4g kN/mm, initial K_R = %.4g kN/mm, ' ...
 fprintf(['  Robin source %d, guard %.3g mm, added delay %d (command) / %d ' ...
     '(reference) steps, compensator %d\n'], hs_robin_source, ...
     hs_robin.guard_mm, hs_delay_cmd_n, hs_delay_ref_n, hs.feedforward)
+if ~contains(exp_tf_name, 'sp5')
+    warning('exp_tf_file is %s, not a model of the SP5 rig.', exp_tf_name)
+end
 continue_prompt = sprintf(['Continue and open Simulink? ' ...
     '(OSI minimum factor %.6g) (y/n): '], sol_osi_setup.gain_min);
 continue_response = lower(strtrim(input(continue_prompt, 's')));
