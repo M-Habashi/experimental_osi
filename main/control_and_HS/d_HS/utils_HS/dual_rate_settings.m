@@ -7,7 +7,7 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %   14c: conventional coupling, hinge strength 0.1
 %   14d: conventional coupling, frame as designed
 % The Robin stiffness is the least-squares estimate (robin_source 1). The network
-% in the estimator file runs in every test, but its output is not used.
+% in the estimator file is skipped: it takes 94 % of the 256 Hz period.
 % Every field that affects the loop is overwritten, so only the simulated
 % combinations can run. Tests 14a to 14d need the files of today written by
 % dual_rate_go and dual_rate_timing_check, and use the mesh that passed.

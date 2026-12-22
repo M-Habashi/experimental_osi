@@ -4,7 +4,7 @@ function r = dual_rate_timing_check(tg, model, hs, project_folder, duration)
 % HYDRAULIC SUPPLY MUST BE OFF: the command gain is 0, but the controller runs.
 % The frame receives the ground motion with a hinge strength of 0.05, so many
 % ends yield and the solver runs its longest call (elastic step and one
-% active-set iteration) again and again; the estimator runs all its networks.
+% active-set iteration) again and again; the estimator runs without its network.
 % Limits on the largest execution time: 70 % of the period (base rate and
 % solver), 85 % (estimator, 8 samples). Also required: no overload or early
 % stop, all rates reported, solves of more than one period, no guard code.
