@@ -1,0 +1,80 @@
+function add_hs_multirate_block(model_file, on_copy)
+%ADD_HS_MULTIRATE_BLOCK One-time edit: the dual-rate plastic-hinge HS in a separate model.
+% Copies model_ColumnSetup_00.slx to model_ColumnSetup_dualrate.slx and changes
+% the copy only, so the model of the single-rate tests cannot be affected. Run
+% once in the lab MATLAB (R2020b). If the estimator blocks are not in the model
+% yet, add_robin_estimator_blocks is run on the copy first.
+% on_copy = true allows another release on a scratch copy.
+%   Signal Generation: 'Hybrid Simulation R-D' is replaced by the blocks of
+%   hs_multirate_blocks, with the same inputs (fm, dm, pause, k_ext), the same
+%   path of dd ('HS coupling switch', added delay, compensator) and the guard
+%   code in the same column of the log (codes: docs/refined_mesh_hinges.md). The
+%   stiffness of the solver guard is the least-squares secant of the estimator
+%   block, for every coupling, and not a number while the estimator is not valid.
+%   The log gets two more columns: coarse step [periods] and active-set iterations.
+% Parameters hs_mr and hs_robin come from main_ColumnSetup.m (prompt 'Dual-rate test').
+
+if nargin < 2, on_copy = false; end
+assert(on_copy || strcmp(version('-release'), '2020b'), ...
+    'Run this installer in MATLAB R2020b to preserve the lab model format.');
+if nargin < 1 || isempty(model_file)
+    model_file = fullfile(fileparts(fileparts(fileparts( ...
+        mfilename('fullpath')))), 'model_ColumnSetup_00.slx');
+end
+assert(isfile(model_file), 'Model not found: %s', model_file)
+new_file = fullfile(fileparts(model_file), 'model_ColumnSetup_dualrate.slx');
+assert(~isfile(new_file), '%s exists already: delete it to install again.', new_file)
+copyfile(model_file, new_file);
+fileattrib(new_file, '+w');
+[~, model] = fileparts(new_file);
+sg = [model '/Signal Generation'];
+rd = 'Hybrid Simulation R-D';
+try
+    load_system(new_file);
+    if isempty(find_system(sg, 'SearchDepth', 1, 'Name', 'Robin stiffness estimator'))
+        add_robin_estimator_blocks(new_file, on_copy);
+    end
+    for name = {rd, 'HS coupling switch', 'k_ext to 2048 Hz', 'est to 2048 Hz', ...
+            'Mux robin log', 'From hs_dm_m rd', 'From dd_pause_enable hs'}
+        assert(~isempty(find_system(sg, 'SearchDepth', 1, 'Name', name{1})), ...
+            'Block ''%s'' is missing in %s.', name{1}, model_file)
+    end
+catch problem
+    if bdIsLoaded(model), close_system(model, 0); end
+    delete(new_file);
+    rethrow(problem)
+end
+
+ports = get_param([sg '/' rd], 'PortHandles');
+for p = [ports.Inport, ports.Outport]
+    line = get_param(p, 'Line');
+    if any(ports.Inport == p)
+        delete_line(sg, get_param(line, 'SrcPortHandle'), p);
+    else
+        delete_line(line);
+    end
+end
+delete_block([sg '/' rd]);
+delete_block([sg '/From hs_am_g rd']);      % acceleration and mass are not used here
+delete_block([sg '/From hs_m_hat rd']);
+
+hs_multirate_blocks(sg, 240, 1580);
+add_block('simulink/User-Defined Functions/MATLAB Function', ...
+    [sg '/HS MR k_hat'], 'Position', [330 1720 430 1760]);
+chart = find(sfroot, '-isa', 'Stateflow.EMChart', 'Path', [sg '/HS MR k_hat']);
+chart.Script = strjoin({'function k_hat = hs_mr_k_hat(est)'; '%#codegen'
+    '% est: output of robin_stiffness_estimator, 1 = least squares [kN/mm], 8 = valid.'
+    'k_hat = NaN;'
+    'if est(8) > 0.5, k_hat = 1e6*est(1); end'
+    'end'}, newline);
+set_param([sg '/Mux robin log'], 'Inputs', '4');
+wires = {'fm/1', 'HS MR interface/1'; 'From dd_pause_enable hs/1', 'HS MR interface/2'
+    'From hs_dm_m rd/1', 'HS MR interface/4'; 'k_ext to 2048 Hz/1', 'HS MR interface/5'
+    'est to 2048 Hz/1', 'HS MR k_hat/1'; 'HS MR k_hat/1', 'HS MR mux/3'; 'HS MR interface/1', 'HS coupling switch/1'
+    'HS MR interface/4', 'Mux robin log/3'; 'HS MR interface/5', 'Mux robin log/4'};
+for k = 1:size(wires, 1)
+    add_line(sg, wires{k, :}, 'autorouting', 'on');
+end
+save_system(model);
+fprintf('Saved the dual-rate model %s.\n', new_file);
+end

@@ -48,11 +48,12 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'sp5_test08_northridge_conv';
+test_type = 'sp5_test10_conv_repeat';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
-% SP5 test 8: conventional RTHS, Northridge x 0.1925, gain 1.
+% SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
+% Tests 14a to 14d: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -61,8 +62,8 @@ hs = struct( ...
     'exp_tf', 'tf_sp4_20261116_130910.mat'), ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
-    'earthquake_type', 'northridge', ... % Field name in input_signals/earthquakes.mat.
-    'intensity_factor', 0.1925, ...  % Earthquake acceleration multiplier.
+    'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
+    'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
     'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
     'command_gain', 1.0, ...      % Gain 2 is not shown to be stable for this specimen.
@@ -108,6 +109,18 @@ hs = struct( ...
 hs.sol_osi_override = struct( ...
     'osi', struct('rho_detect', 1.35), ...
     'auth', struct());
+
+
+% Dual-rate tests (docs/procedure/Dual_rate_tests_14.md). A name replaces the
+% settings above by the simulated ones of that test. Enter keeps them.
+hs.dual_rate = 0;
+dual_rate_test = strtrim(input( ...
+    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d): ', 's'));
+if ~isempty(dual_rate_test)
+    hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
+    test_type = ['sp5_test' dual_rate_test '_dual_rate'];
+    testname = test_type;
+end
 
 
 %% Simulation Parameters
@@ -243,7 +256,12 @@ hs_force_sign_codegen = hs.force_sign;
 % Nonlinear numerical sub (numeric-only, compile-time constant); the
 % Hybrid Simulation block runs it when hs_nl_enable is 1.
 hs_nl = rmfield(prepare_hs_nonlinear(hs, dt, 'num'), {'kind', 'labels'});
-hs_nl_enable = double(is_hs_nonlinear(hs));
+hs_nl_enable = double(is_hs_nonlinear(hs) && ~hs.dual_rate);
+hs_model = 'model_ColumnSetup_00';
+if hs.dual_rate
+    hs_model = 'model_ColumnSetup_dualrate';
+    assert(isfile(fullfile(projectFolder, [hs_model '.slx'])), 'Run add_hs_multirate_block first.')
+end
 
 % Stiffness-only Robin operator. Without a pretest file, robin_override
 % (eta_K times the specimen-file stiffness, adaptive in [0.3, 1.25] K_cal)
@@ -276,6 +294,14 @@ assert(all([hs.delay_cmd_ms, hs.delay_ref_ms] >= 0) ...
     'An added delay exceeds hs.delay_max_ms.')
 assert(hs.delay_cmd_ms == 0 || hs.delay_ref_ms == 0, ...
     'Add a delay at one location only.')
+if hs.dual_rate
+    % Coarse steps of at most 16 samples, one active-set
+    % iteration per solver period.
+    k_limit = 1.5e6*robin_est.K0;                  % largest admitted stiffness [N/m]
+    if hs.command_gain == 0, k_limit = Inf; end    % timing check: the actuator rests
+    hs_mr = prepare_hs_multirate(hs, dt, hs.dual_rate_elements, hs.dual_rate_period, ...
+        floor(16/hs.dual_rate_period), 1, k_limit);
+end
 hs_robin_source = hs.robin_source;
 hs_delay_cmd_n = floor(1e-3*hs.delay_cmd_ms/dt); % never above the requested delay
 hs_delay_ref_n = floor(1e-3*hs.delay_ref_ms/dt);
@@ -359,7 +385,7 @@ disp('                         Test Started                          ')
 disp('===============================================================')
 
 % Type Simulink model name
-model = 'model_ColumnSetup_00';
+model = hs_model;
 % Clearing output variable
 clear logsout
 
@@ -408,6 +434,10 @@ osi_gain_enable_parameter = Simulink.Parameter(0);
 osi_gain_enable_parameter.CoderInfo.StorageClass = 'ExportedGlobal';
 assignin(get_param(model, 'ModelWorkspace'), ...
     'osi_gain_enable_initial', osi_gain_enable_parameter);
+if startsWith(dual_rate_test, 'timing')
+    dual_rate_timing_check(tg, model, hs, projectFolder);
+    return
+end
 open_system(model);
 disp('*** Run the Simulink model ***')
 disp('*** Click on "Run on Target" button under the "REAL-TIME" tab ***') 
@@ -420,7 +450,7 @@ pause
 %% Saving Data
 
 projectFolder = fileparts(mfilename('fullpath'));
-model = 'model_ColumnSetup_00';
+model = hs_model;
 
 if ~exist('logsout', 'var')
     fileLogRuns = list(tg.FileLog);
@@ -484,6 +514,11 @@ if size(Results{1}, 2) >= 31
     % valid, k_ext [N/m], guard.
     robin_log = Results{1}(:,22:31);
 end
+dual_rate_log = [];
+if size(Results{1}, 2) >= 33
+    % coarse step [solver periods] and active-set iterations of the last solve
+    dual_rate_log = Results{1}(:,32:33);
+end
 
 units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
     'dd', 'mm', 'dc', 'mm', 'dm', 'mm', ...
@@ -506,7 +541,7 @@ result = struct('t', t, 'dd', dd, 'dc', dc, 'dm', dm, ...
     'b_res', b_res, 'b_fast', b_fast, ...
     'trip_reason', trip_reason, 'valid', valid, ...
     'decision', decision, 'g_armed', g_armed, ...
-    'u_osi', u_osi, 'robin_log', robin_log, ...
+    'u_osi', u_osi, 'robin_log', robin_log, 'dual_rate_log', dual_rate_log, ...
     'units', units, ...
     'Results', Results, 'logsout', logsout, 'testname', testname, ...
     'test_type', test_type, 'model', model, 'runStartTime', runStartTime, ...

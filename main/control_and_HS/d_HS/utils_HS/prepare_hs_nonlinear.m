@@ -1,4 +1,4 @@
-function cfg = prepare_hs_nonlinear(hs, dt, kind, k_spring)
+function cfg = prepare_hs_nonlinear(hs, dt, kind, k_spring, n_sub)
 %PREPARE_HS_NONLINEAR Constant matrices for step_HS_nonlinear.
 % Full-DOF frame with elastic member interiors and concentrated plastic
 % end rotations at Mp = Fy*Z, linear kinematic hardening H = 0.01*diag(D),
@@ -6,16 +6,30 @@ function cfg = prepare_hs_nonlinear(hs, dt, kind, k_spring)
 % interface displacement) or 'ref' (full reference, dd is the
 % first-story left column control point). k_spring [N/m] optionally adds
 % an elastic experimental spring at the numerical interface.
+% n_sub > 1 splits every member into n_sub elements (hs_refined_member_model):
+% the same response while only member ends yield, with larger matrices.
+% An optional hs.hinge_strength multiplies My and Mp of every hinge (a weaker
+% frame that yields under a smaller motion); records without it are unchanged.
 % Units: N, m, s, rad; dd output [mm].
 if nargin < 4, k_spring = 0; end
+if nargin < 5, n_sub = 1; end
 
 fem = hs.fem.(kind);
 a = fem.assembly;
 hinge = sp2_member_model(fem, strcmp(kind, 'num'));
-nd = size(a.K_full, 1);
+K = a.K_full;
+if n_sub > 1
+    hinge = hs_refined_member_model(fem, strcmp(kind, 'num'), n_sub);
+    K = hinge.K;
+end
+if isfield(hs, 'hinge_strength')
+    candidate = hinge.Mp < 1e29;
+    hinge.My(candidate) = hs.hinge_strength*hinge.My(candidate);
+    hinge.Mp(candidate) = hs.hinge_strength*hinge.Mp(candidate);
+end
+nd = size(K, 1);
 nf = hs.n_floor;
 
-K = a.K_full;
 M = zeros(nd);
 C = zeros(nd);
 g = zeros(nd, 1);
@@ -50,6 +64,7 @@ hardening_fraction = 0.01;
 B = hinge.B;
 D = hinge.D;
 H = hardening_fraction*diag(D);
+if n_sub > 1, H = hardening_fraction*hinge.D_member; end
 beta = 1/4;
 gamma = 1/2;
 c = [1/(beta*dt^2), gamma/(beta*dt), 1/(beta*dt), 1/(2*beta) - 1, ...
