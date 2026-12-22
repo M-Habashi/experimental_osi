@@ -48,11 +48,12 @@ disp('                        Simulation To.ol                        ')
 disp('===============================================================')
 
 %% Test Inputs
-test_type = 'sp5_test01_id_g1';
+test_type = 'sp5_test03_conv_I0';
 testname = test_type;
 
 %% Hybrid Simulation Parameters
-% SP5 test 1: BLWN (signal_selector = 3), gain 1. RTHS tests use gain 2.
+% SP5 test 3: conventional RTHS, El Centro, gain 2. First run I0 (0.125), then I1 (0.25).
+% Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
     'fem', 'fem_sp5_g1_roller.mat'), ...
@@ -61,10 +62,10 @@ hs = struct( ...
     'phase_lead_file', fullfile(projectFolder, 'saved_results', ...
     'phase_lead', 'pl_sp4_codesign.mat'), ... % Includes the 28 Hz band-stop.
     'earthquake_type', 'el_centro', ... % Field name in input_signals/earthquakes.mat.
-    'intensity_factor', 0.25, ...  % Earthquake acceleration multiplier.
+    'intensity_factor', 0.125, ... % Earthquake acceleration multiplier.
     'motion_end_s', Inf, ...       % ground motion is zero after this record time [s] (test 13: 15).
     'time_scale_factor', 1.0, ...  % >1 stretches earthquake time; dt is unchanged.
-    'command_gain', 1.0, ...
+    'command_gain', 2.0, ...      % 1.0 for the identification tests 1 and 15.
     'force_sign', 1.0, ...         % Use -1 only if force calibration requires it.
     'structural_model', 'linear', ... % 'linear' or 'bilinear_hinges'.
     'robin_enable', 1, ...         % 1 = Robin-Dirichlet HS block (step_HS_robin).
@@ -88,7 +89,7 @@ hs = struct( ...
     ... % Robin stiffness: -1 = zero (conventional coupling, with the guard),
     ... % 0 = law of robin_override, 1 = least squares, 2 = Kalman filter,
     ... % 3 = interval-scaled 10 % quantile, 4 = flow mean. Needs robin_enable = 1.
-    'robin_source', 0, ...
+    'robin_source', -1, ...
     'robin_estimator_file', 'sp5_g2.mat', ... % in saved_results/robin_estimator
     'guard_mm', 2.5, ...           % hold dd once |u_N - u_m| exceeds this [mm] (R-D block).
     'osc_mm', 0.12, ...            % hold dd if the RMS of u_m above 6 Hz exceeds this [mm] and half of the RMS of u_m.
