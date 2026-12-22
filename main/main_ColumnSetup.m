@@ -87,7 +87,7 @@ hs = struct( ...
     ...                            % [] = the designed operator.
     ... % Robin stiffness: -1 = zero (conventional coupling, with the guard),
     ... % 0 = law of robin_override, 1 = least squares, 2 = Kalman filter,
-    ... % 3 = calibrated 10 % quantile, 4 = flow mean. Needs robin_enable = 1.
+    ... % 3 = interval-scaled 10 % quantile, 4 = flow mean. Needs robin_enable = 1.
     'robin_source', 0, ...
     'robin_estimator_file', 'sp5_g2.mat', ... % in saved_results/robin_estimator
     'guard_mm', 2.5, ...           % hold dd once |u_N - u_m| exceeds this [mm] (R-D block).
@@ -263,7 +263,8 @@ if hs.feedforward
     assert(hs.robin_source > 0 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
         ['The compensator runs with an estimated Robin stiffness and no added delay only: ' ...
         'with conventional coupling (former test 12) it can oscillate.'])
-    hs_ff_num = robin_est.ff_num;
+    % Static gain 1 (1.0009 as designed), which the small-gain condition of test 11 assumes.
+    hs_ff_num = robin_est.ff_num*sum(robin_est.ff_den)/sum(robin_est.ff_num);
     hs_ff_den = robin_est.ff_den;
 end
 robin_est = rmfield(robin_est, {'ff_num', 'ff_den'});
@@ -314,12 +315,16 @@ if ~isempty(hs.robin_pretest_file)
     hs_robin = step_HS_robin('params', hs, dt, specimen_si, hs.robin_override);
 end
 if hs.robin_source ~= 0
-    hs_robin.external_K = hs.robin_source > 0; % K_R = 0 until the first estimate
+    hs_robin.external_K = hs.robin_source > 0;
     hs_robin.adapt_K = false;
-    [hs_robin.eta_M, hs_robin.eta_C, hs_robin.eta_K] = deal(0);
-    hs_robin.K_min = 0;
-    % With the compensator, the small-gain condition holds for K_R up to 1.0 K0 (SP5, gain 2).
-    hs_robin.K_max = (1.5 - 0.5*double(hs.feedforward))*1e6*robin_est.K0;
+    K_R_range = [0 1.5];
+    % With the compensator, the small-gain condition needs this narrower range (SP5 type, gain 2,
+    % tangent stiffness from 0.196 to 1.122 K0: MTS_RTHS/trail16/test11.py).
+    if hs.feedforward, K_R_range = [0.15 0.9]; end
+    hs_robin.K_min = K_R_range(1)*1e6*robin_est.K0;
+    hs_robin.K_max = K_R_range(2)*1e6*robin_est.K0;
+    [hs_robin.eta_M, hs_robin.eta_C] = deal(0);
+    hs_robin.eta_K = hs_robin.K_min/hs_robin.K_cal; % K_R = K_min until the first estimate
 end
 hs_robin.guard_mm = hs.guard_mm;
 hs_robin.osc_mm = hs.osc_mm;
