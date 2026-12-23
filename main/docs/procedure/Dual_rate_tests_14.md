@@ -1,6 +1,13 @@
 # Dual-rate tests 14a to 14d, 16a and 16b (revision of 23 December 2026)
 
-**Status, 22 December, 18:25: 14d is done and valid. Next: section 2 again, then 14a, 14b, 14c, 16a, 16b.**
+**Status, 22 December, 18:25: 14d is done and valid. Next: section 2 again, then 14a, 14b, 14c, 16a. 16b is on hold: do not run it.**
+
+Review of the softened specimen, 23 December. The earlier simulations held a part of the specimen force over each 0.49 ms step, which acts as extra damping while the specimen
+is soft. With this corrected, 75 runs each of 14a, 14b, 14c and 16a all decayed (five models of actuator and specimen, 0.9, 1.03 and 1.25 x SP5, 0 to 10 ms of added delay). 16b diverged
+in 2 of 75 runs: the 28 kg model B at 0.9 x SP5, if the actuator is 4 or 6 ms slower than identified. Without added delay all runs of 16b decayed.
+Limits of `dual_rate_go`: 128 more runs with 18 and 36 kg, and 64 runs at 1.0 x SP5 with 28 and 36 kg and light damping. Only one model fails: B with 36 kg and 625 N s/m, if the actuator is
+4 ms (14a and 16a at 0.9 x SP5) or 6 ms (14c at 1.0 x SP5) slower. The lower stiffness limit is therefore 1.0 x SP5 instead of 0.9. The 6 ms case also diverges in a simulation of
+14d, which was stable on the rig, so the record of 14d excludes it. Details: `MTS_RTHS/trail17/force_hold.py`.
 
 Place in the series: after test 8 and before tests 10 and 15 of `SP5_tests_20261222.md`. Its rules on people, interlocks, bolts and
 the MTS limits apply unchanged. The tests are run only if every step of section 2 passes. A failed step ends the dual-rate
@@ -38,10 +45,15 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
 
 **Rule of 16b** (`compensator_weight.m`, `feedforward_blend.m`): the command is u_N + gamma (F{u_N} - u_N), F = compensator designed for gain 1 (`sp5_flow_g1.mat`).
 - gamma = 0 at the start and when K_hat > 1.1 k0 (7.47 kN/mm). gamma = 0.5 when K_hat < 0.9 k0 (6.11 kN/mm) and at least 1 s after the last switch. gamma changes by 0.5 in 0.05 s.
-- Limit 1.1 k0: with gamma = 0.5 and conventional coupling the critical time delay is 84 ms up to 1.2 k0 and falls to 20 ms at 1.3 k0. The compensator is therefore used only where
-  the loop does not depend on the Robin term. With R-D coupling alone, no switch would be needed. The test shows that the switch is harmless, not that it is necessary.
-- Weight 0.5 and not 1: with weight 1, the least favourable model that agrees with test 1 (28 kg, 625 N s/m) oscillates near 100 Hz if the actuator is 2 ms slower than
-  identified (J_N 19 %). With 0.5 it does not (2, 4 and 10 ms were tested). Weight 1 would also move the specimen by 2.8 mm. With 0.5 it stays at 2.2 to 2.4 mm, below the 2.48 mm of test 3.
+- The stiffness thresholds are experimental settings. They cannot establish a delay margin.
+  At half weight with conventional coupling, actuator B with 28 kg and 625 N s/m gives only 2–2.5 ms at the sampled stiffnesses from 0.3 to 1.0 k0.
+  For R-D coupling at 0.7 k0 with K_R = k, the mode grows at 4 ms and 15 ms even though it decays at 10 ms.
+- At 0.3 k0 the B fit with 29 kg and 2046 N s/m has growth near 50 Hz with half weight and no added delay.
+  With zero weight the 28 kg model has growing modes at 0.3–0.5 k0 with added delays as small as 2–3 ms. In a test the specimen is that soft for less than 0.21 s at a time, and
+  the runs of 14a–c and 16a decay (see the top of this document).
+  These are frozen-loop predictions (MTS_RTHS/trail17/softened_modes.py), not hardware observations.
+- In simulations at 0.9 and 1.03 times SP5 the weight switched on once. Switching off occurred at 1.12 and above on this grid.
+  Peak motion reached 2.53 mm at 10 ms added delay and about 2.60 mm at 15 ms, above 2.48 mm in test 3.
 
 ## 2. Preparation on the lab PC (R2020b, in this order)
 1. Pull `tao_remote` after the pull request with tests 16a and 16b is merged. `model_ColumnSetup_00.slx` is not changed by it. If the
@@ -61,10 +73,10 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
 Steps 1 to 4 need no specimen. The setup script refuses the dual-rate tests without the results of steps 4 and 5 of the same day.
 
 ## 3. Running a test
-Run `main_ColumnSetup` and answer `14a`, `14b`, `14c`, `16a` or `16b`. All settings are set by `dual_rate_settings.m`. Edit nothing. In Simulink,
+Run `main_ColumnSetup` and answer `14a`, `14b`, `14c` or `16a` (`16b` is refused, on hold). All settings are set by `dual_rate_settings.m`. Edit nothing. In Simulink,
 `signal_selector` must be 7; confirm the gain of 1 on the running model. The rest is as in tests 3 to 8. Time: about 10 min per test with
 the check of the bolts, 60 min in total.
-Order: 14d (done), 14a, 14b, 14c, 16a, 16b. Then tests 10 and 15. Run 16a only if 14a met the 5 % criterion, and 16b only if 16a was valid. Go to the next test only after the record of the last one is saved and its guard code is 0. The record is
+Order: 14d (done), 14a, 14b, 14c, 16a. Then tests 10 and 15. Run 16a only if 14a met the 5 % criterion. 16b stays on hold even if 16a was valid. Go to the next test only after the record of the last one is saved and its guard code is 0. The record is
 named `sp5_test14d_dual_rate` and so on.
 
 ## 4. Expected response (simulation at gain 1)
@@ -79,10 +91,10 @@ Specimen of 1.03 to 1.12 x SP5, actuator models that agree with test 1, solver i
 | 16a | 8.1 to 8.9 | 64 to 65 | 1.54 to 1.61 | 2.41 to 2.51 | 0 |
 | 16b | 6.0 to 6.6 | 43 to 50 | 1.14 to 1.18 | 2.56 to 2.64 | 0 |
 
-16a: 7 to 11 updates of K_R in the simulation. The same rule applied to the record of test 4 gives 18. 16b: 9 to 13 updates and 1 or 2 switches of the compensator. If the specimen does not return above 1.1 k0, it stays on.
-16a and 16b: 48 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed. Largest gap 1.91 mm.
+16a: 7 to 11 updates of K_R in the simulation. 16b: 9 to 13 updates and 1 or 2 switches of the compensator. If the specimen does not return above 1.1 k0, it stays on.
+16a and 16b: 48 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
 Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. 40 more runs of tests 14a to 14c, 16a and 16b with 18 and 36 kg (1.03 x SP5) all decayed, and
-J_N changed by at most 0.3 points. `dual_rate_go` accepts 18 to 36 kg.
+J_N changed by at most 0.3 points. `dual_rate_go` accepts 18 to 36 kg and 1.0 to 1.25 x SP5.
 
 J_N and J_P are the errors of u_N and u_m against the reference structure. Measured with the single-rate model today: test 3 J_N 34.6 %, J_P 61.9 %, gap 2.06 mm;
 test 4 J_N 6.5 %, J_P 64.5 %, gap 1.65 mm.
@@ -92,7 +104,8 @@ none had a solver failure. Largest gap 2.17 mm (limit 2.5 mm), longest coarse st
 Critical time delay (smallest added delay for which the linear loop becomes unstable; gain 1, coarse steps of 4, 8 and 16 samples, stiffness 0.7 to 1.25 x SP5,
 21 to 35 kg): at least 68 ms conventional and at least 84 ms with K_R = 0.5 k. Exception: the least favourable actuator and specimen model that agrees with test 1 (28 kg, damping
 625 N s/m) has only 2 ms if the stiffness stays at or below 0.5 x SP5, with an oscillation at 77 to 85 Hz, at the limit of validity of the actuator model. The tangent
-stiffness falls below that value only at the displacement peaks. The nonlinear runs with this model decayed. Stop the test at any fast oscillation.
+stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at most 0.21 s). The corrected nonlinear runs of 14a to 14c and 16a with this model decayed, also with
+4, 6 and 10 ms of added delay. Stop the test at any fast oscillation.
 
 ## 5. Stop criteria
 - Any guard code other than 0 (table in `docs/refined_mesh_hinges.md`: 1 gap, 2 oscillation, 3 no valid estimate or estimate above the training range for 1 s, 4 stiffness, 5

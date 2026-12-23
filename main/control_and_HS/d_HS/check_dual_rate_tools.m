@@ -87,7 +87,7 @@ assert(s.command_gain == 0 && isinf(s.guard_mm) && s.dual_rate_elements == 4)
 refused = @(test) isRefused(@() dual_rate_settings(hs, test, folder));
 assert(refused('14e') && refused('14a'), 'An unknown test, or a test without a go decision, must be refused.')
 r = dual_rate_go(7.5, 28, folder);
-assert(isequal(r.tests, {'14a', '14b', '14c', '14d', '16a', '16b'}) && refused('14a'), 'A test without a timing check must be refused.')
+assert(isequal(r.tests, {'14a', '14b', '14c', '14d', '16a'}) && refused('14a'), 'A test without a timing check must be refused.')
 period = [1 4 8]/2048;
 run = struct('stopped', '', 'trip', 0, 'long_solves', 9, 'seconds', 130, 'duration', 130);
 name = {'base rate', 'solver', 'estimator'};
@@ -106,6 +106,10 @@ s = dual_rate_settings(hs, '14a', folder);
 assert(s.robin_override.K_event == 0 && ~s.compensator_switched)
 s = dual_rate_settings(hs, '16a', folder);
 assert(s.robin_override.K_event == 0.1 && ~s.feedforward && s.robin_source == 0 && s.intensity_factor == 0.25)
+assert(refused('16b'), 'Test 16b is on hold and must be refused.')
+go = load(fullfile(folder, 'saved_results', 'dual_rate', 'go.mat'));
+r = go.r; r.tests{end + 1} = '16b';           % only here, to check its settings
+save(fullfile(folder, 'saved_results', 'dual_rate', 'go.mat'), 'r')
 s = dual_rate_settings(hs, '16b', folder);
 assert(s.robin_override.K_event == 0.1 && s.feedforward && s.compensator_switched && s.intensity_factor == 0.25)
 % Runs that must fail (output suppressed, so that no FAIL is printed here)
@@ -119,7 +123,7 @@ end
 [~, r] = evalc('timingVerdict([0.6 0 0.6].*period, period, [0.7 0.7 0.85], name, run)'); assert(~r.pass)
 other = hs; other.robin_override.K_cal = 6.97e6;
 assert(isRefused(@() dual_rate_settings(other, '14a', folder)), 'Another adaptive law must be refused.')
-for v = {[6.79 45.5], [9 28]}                  % too heavy, too stiff
+for v = {[6.79 45.5], [9 28], [6.5 28]}       % too heavy, too stiff, too soft
     [~, r] = evalc('dual_rate_go(v{1}(1), v{1}(2), folder)');
     assert(isempty(r.tests) && refused('14d'))
 end

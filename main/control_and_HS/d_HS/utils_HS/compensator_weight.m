@@ -4,8 +4,10 @@ function gamma = compensator_weight(K_hat, pause_enable, c, dt)
 % to c.weight when K_hat is below c.K_on and at least c.dwell [s] have passed since the last
 % switch. Switching off is never delayed. gamma changes at 1/c.ramp per second.
 % It starts at 0, stays at 0 with c.enable = 0, and is held during a pause.
-% c.K_off: with the weight on, the conventional loop has a critical time delay of about
-% 84 ms up to 1.2 K0 and 20 ms at 1.3 K0 (MTS_RTHS/trail17/event_tests_gain1.py).
+% c.K_off is an experimental threshold. No uniform delay margin is established.
+% At half weight the 28 kg B model can have only 2 to 2.5 ms of critical delay.
+% The 29 kg B model has a growing R-D mode at 0.3 K0 without added delay.
+% See MTS_RTHS/trail17/softened_modes.py and the hold in Dual_rate_tests_14.md.
 % c.weight = 0.5: with weight 1, one actuator model that agrees with test 1 oscillates
 % near 100 Hz if the actuator is 2 ms slower than identified.
 %#codegen
