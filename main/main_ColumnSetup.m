@@ -53,7 +53,7 @@ testname = test_type;
 
 %% Hybrid Simulation Parameters
 % SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
-% Tests 14a to 14d, 16a and 16b: answer their name at the prompt below; nothing is edited here.
+% Tests 14a to 14d, 16a, 16b and 17a: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -115,9 +115,13 @@ hs.sol_osi_override = struct( ...
 % settings above by the simulated ones of that test. Enter keeps them.
 hs.dual_rate = 0;
 dual_rate_test = strtrim(input( ...
-    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b): ', 's'));
+    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b, 17a): ', 's'));
 if ~isempty(dual_rate_test)
     hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
+    if any(strcmp(dual_rate_test, {'16b', '17a'}))
+        assert(strcmp(strtrim(input(['Test 16a was valid, and the MTS force and displacement limits of ' ...
+            'Dual_rate_tests_14.md, section 3, are set? Type YES: '], 's')), 'YES'), 'Not confirmed: test %s is not set up.', dual_rate_test)
+    end
     test_type = ['sp5_test' dual_rate_test '_dual_rate'];
     testname = test_type;
 end
