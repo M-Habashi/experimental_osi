@@ -49,7 +49,7 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
   At half weight with conventional coupling, actuator B with 28 kg and 625 N s/m gives only 2–2.5 ms at the sampled stiffnesses from 0.3 to 1.0 k0.
   For R-D coupling at 0.7 k0 with K_R = k, the mode grows at 4 ms and 15 ms even though it decays at 10 ms.
 - At 0.3 k0 the B fit with 29 kg and 2046 N s/m has growth near 50 Hz with half weight and no added delay.
-  With zero weight the 28 kg model has growing modes at 0.3–0.5 k0 with added delays as small as 2–3 ms. In a test the specimen is that soft for less than 0.21 s at a time, and
+  With zero weight the 28 kg model has growing modes at 0.3–0.5 k0 with added delays as small as 2–3 ms. In a test the specimen is that soft for less than 0.19 s at a time, and
   the runs of 14a–c and 16a decay (see the top of this document).
   These are frozen-loop predictions (MTS_RTHS/trail17/softened_modes.py), not hardware observations.
 - In simulations at 0.9 and 1.03 times SP5 the weight switched on once. Switching off occurred at 1.12 and above on this grid.
@@ -104,7 +104,7 @@ none had a solver failure. Largest gap 2.17 mm (limit 2.5 mm), longest coarse st
 Critical time delay (smallest added delay for which the linear loop becomes unstable; gain 1, coarse steps of 4, 8 and 16 samples, stiffness 0.7 to 1.25 x SP5,
 21 to 35 kg): at least 68 ms conventional and at least 84 ms with K_R = 0.5 k. Exception: the least favourable actuator and specimen model that agrees with test 1 (28 kg, damping
 625 N s/m) has only 2 ms if the stiffness stays at or below 0.5 x SP5, with an oscillation at 77 to 85 Hz, at the limit of validity of the actuator model. The tangent
-stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at most 0.21 s). The corrected nonlinear runs of 14a to 14c and 16a with this model decayed, also with
+stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at most 0.19 s). The corrected nonlinear runs of 14a to 14c and 16a with this model decayed, also with
 4, 6 and 10 ms of added delay. Stop the test at any fast oscillation.
 
 ## 5. Stop criteria
