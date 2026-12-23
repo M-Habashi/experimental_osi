@@ -8,7 +8,8 @@ is soft. With this corrected, 75 runs each of 14a, 14b, 14c and 16a all decayed 
 16b diverged in 2 of 75 runs. It is replaced by the compensator of section 1, with which all 107 runs decay.
 Limits of `dual_rate_go`: 128 more runs with 18 and 36 kg, and 64 runs at 1.0 x SP5 with 28 and 36 kg and light damping. Only one model fails: B with 36 kg and 625 N s/m, if the actuator is
 4 ms (14a and 16a at 0.9 x SP5) or 6 ms (14c at 1.0 x SP5) slower. The lower stiffness limit is therefore 1.0 x SP5 instead of 0.9. The 6 ms case also diverges in a simulation of
-14d, which was stable on the rig, so the record of 14d excludes it. Details: `MTS_RTHS/trail17/force_hold.py`.
+14d, which was stable on the rig, so the record of 14d excludes it. With 4 ms the same model keeps a bounded oscillation of 0.03 to 0.04 mm near 90 Hz after the motion, in 14c and 14d at 1.0 and 1.03 x SP5 and not at
+1.10. The record of 14d shows no such peak, but it is one run with conventional coupling, so watch `dm` for a fast oscillation in every test. Details: `MTS_RTHS/trail17/force_hold.py`.
 
 Place in the series: after test 8 and before tests 10 and 15 of `SP5_tests_20261222.md`. Its rules on people, interlocks, bolts and
 the MTS limits apply unchanged. The tests are run only if every step of section 2 passes. A failed step ends the dual-rate
@@ -27,13 +28,12 @@ more periods, and the next coarse step is longer.
 | 14b | Adaptive R-D, law of test 4 | 0 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 | 16a | Adaptive R-D, event-triggered update | 0 | 1 (as designed) | 14a, but the Robin stiffness takes the new estimate only when it differs by more than 10 %. The event comes from the specimen. The question is whether about 10 updates give the response of 14a, which has about 2600. |
-| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The weight of the compensator follows K_R, so an event that changes K_R also changes the control architecture. |
-
+| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The weight of the compensator follows K_R, so an update of K_R changes the weight if K_R is above 1.19 k0 before or after it. |
 | 17a | Adaptive R-D, event-triggered update | 0 | 0.1 | 14b with the update rule of 16a. Events of the frame (longer solves) and of the specimen (updates of K_R) occur in the same test. |
-| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | All three kinds of events in one test: solver, specimen and control architecture. The periods of the estimator are fixed. |
+| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | Compensation together with events of the solver and of the specimen. In the simulations at 1.03 and 1.12 x SP5 the weight changes only once, 0.06 s after the start and before the ground motion. During the ground motion it changes at 1.25 x SP5 only. The periods of the estimator are fixed. |
 
-The three sources of an event are therefore each tested once: numerical substructure (14b, a solve that takes longer), specimen (16a), control
-architecture (16b). Test 17a combines the first two, and 17c all three. The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
+Events of the numerical substructure (14b, a solve that takes longer) and of the specimen (16a) are tested separately and together (17a). Tests 16b and 17c
+show the effect of the compensator. They show an event of the control architecture during the ground motion only if K_R exceeds 1.19 k0 there (check the weight in the log). The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
 
 All use El Centro x 0.25, command gain 1 and no added delay. Only 16b and 17c use the compensator. The strength 0.1 is a test of the solver and not
 a property of the designed frame, which reaches 0.2 of the plastic moment only.
@@ -51,37 +51,39 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
 - F = 1 + T s L(s): T = 67 ms is the low-frequency tracking delay of the actuator model from the pre-test, L a low-pass (pole pair at 9 Hz, pole at 110 Hz). F has static gain 1 and tends to 1 above 60 Hz.
 - gamma = min(0.5, G), G = 1 - 1.75 (K_R/k0 - 0.9), not below 0. This is 0.5 up to K_R = 1.19 k0 (8.05 kN/mm) and 0.34 at the upper limit of K_R (1.28 k0). gamma starts at 0 and changes by at most 0.5 in 0.05 s.
   It uses the Robin stiffness in use, so the target changes only when an event changes K_R. There are no thresholds and no dwell time. gamma is held during a pause and after a trip.
+  While gamma falls, the ramp keeps it above G by at most 0.08 for some milliseconds. Every history of gamma between 0 and 0.5 meets the condition below in the same cases, so this is covered.
 - Why G: for a fixed specimen stiffness, K_R and coarse step, every history of gamma between 0 and G is stable in 3431 of 3435 linear modes (five models, 0 to 10 ms of added delay). The other four are model B with 28 kg at 0.5 to 0.58 k0 and 4 to 6 ms.
   A specimen stiffness that varies at the same time is covered by simulation only: 107 runs, all decay (section 4).
-- Why 0.5: a weight of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3.
+- Why 0.5: a weight of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3 at 1.03 to 1.25 x SP5. The largest values in the admitted range are 2.51 mm (1.0 x SP5, model B, 36 kg)
+  and 2.65 mm with 4 ms of added delay. The latter is only 0.05 mm below the proposed limit of 2.7 mm, so that limit can stop a valid run on a slower actuator.
 - The first design of 16b (compensator of `sp5_flow_g1.mat`, weight switched at 0.9 and 1.1 k0) diverged in 2 of 75 runs and is removed from the code.
 - The command is amplified near 9 Hz (3.1 times at half weight). Look at the noise of `dc` and `dm` near 9 Hz first.
 
 ## 2. Preparation on the lab PC (R2020b, in this order)
-1. Pull `tao_remote` after the pull request with tests 16a and 16b is merged. `model_ColumnSetup_00.slx` is not changed by it. If the
+1. Pull `tao_remote` after the pull request with tests 16a, 16b, 17a and 17c is merged. `model_ColumnSetup_00.slx` is not changed by it. If the
    lab model was changed after the last commit, commit or copy it first.
 2. `check_robin_tools`, then `check_dual_rate_tools`. The last line must be "All dual-rate checks passed." (2 to 10 min).
-3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs, one new output and the new weight rule of 16b), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
+3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs, one new output and the weight rule of 16b and 17c), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
    yet, and stops with a message if the release, a block, or an earlier installation is not as expected. `model_ColumnSetup_00.slx`
    is not changed.
 4. Hydraulic supply OFF. Run `main_ColumnSetup`, answer `timing` at the prompt "Dual-rate test". The script builds, loads and
    runs the model for 130 s and prints PASS or FAIL. Answer `timing1` instead for the mesh of test 14d (one element per member, 20 degrees of freedom). Tests 14a to 14c, 16a, 16b, 17a and 17c use the mesh of
    the last check that passed. Only a passed `timing` shows that the frame of 146 degrees of freedom runs in real time. Stop the model before the hydraulic supply is switched on: the controller
-   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator with its weight rule. The check runs with both switched on. The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
+   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator with its weight rule. The check runs with the adaptive law and the compensator switched on (simulated: about 90 longer solves in 130 s). The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
    `model_ColumnSetup_00`, without the 512 Hz solver.
-5. `dual_rate_go(7.5, 28)`: stiffness [kN/mm] and mass [kg] of test 1 by least squares (1.10 x SP5; mass 19 to 35 kg depending on the
+5. `dual_rate_go(7.5, 28)` (compares k0 and the mass with the simulated range; it does not prove stability and does not know the results of earlier tests): stiffness [kN/mm] and mass [kg] of test 1 by least squares (1.10 x SP5; mass 19 to 35 kg depending on the
    frequency band). It must print GO for all tests. Do not use the values printed by `pretest.py`.
 
-Steps 1 to 4 need no specimen. The setup script refuses the dual-rate tests without the results of steps 4 and 5 of the same day.
+Steps 1 to 4 need no specimen. The setup script refuses the dual-rate tests without the results of steps 4 and 5, not older than 18 hours.
 
 ## 3. Running a test
-Run `main_ColumnSetup` and answer `14a`, `14b`, `14c`, `16a`, `17a`, `16b` or `17c`. For the last three it asks for a YES that 16a (for `17c` also 16b and 17a) was valid and the MTS limits below are set. All settings are set by `dual_rate_settings.m`. Edit nothing. In Simulink,
-`signal_selector` must be 7; confirm the gain of 1 on the running model. The rest is as in tests 3 to 8. Time: about 10 min per test with
-the check of the bolts, 90 min in total.
-Order: 14d (done), 14a, 14b, 14c, 16a, 17a, 16b, 17c. Then tests 10 and 15. Run 16a only if 14a met the 5 % criterion, 17a only if 14b and 16a were valid, 16b only if 16a was valid, and 17c only if 17a and 16b were valid. Go to the next test only after the record of the last one is saved and its guard code is 0. The record is
+Run `main_ColumnSetup` and answer `14a`, `14b`, `14c`, `16a`, `17a`, `16b` or `17c`. For all but `14a` it asks for a YES that the tests before it were valid and the MTS limits below are set. All settings are set by `dual_rate_settings.m`. Edit nothing. The script sets `signal_selector` to 7. Confirm it in Simulink, and
+confirm the gain of 1 on the running model. The rest is as in tests 3 to 8. Time: about 10 min per test with
+the check of the bolts, 70 min for the seven tests.
+Order: 14d (done), 14a, 14b, 14c, 16a, 17a, 16b, 17c. Then tests 10 and 15. Run 14b, 14c and 16a only if 14a met the 5 % criterion, 17a only if 14b and 16a were valid, 16b only if 16a was valid, and 17c only if 17a and 16b were valid. Go to the next test only after the record of the last one is saved and its guard code is 0. The record is
 named `sp5_test14d_dual_rate` and so on.
 
-**MTS limits, set before 17a, 16b and 17c.** Force: inside 11.1 kN (2.5 kip), with the interlock action that removes the hydraulic pressure. Displacement: just outside the expected peak of section 4 (proposed: 2.7 mm from
+**MTS limits, set before every dual-rate test, and checked again before 17a, 16b and 17c.** Force: inside 11.1 kN (2.5 kip), with the interlock action that removes the hydraulic pressure. Displacement: just outside the expected peak of section 4 (proposed: 2.7 mm from
 the start position). The operator and the laboratory rules decide the values. Expected peak force of 16b: 9.1 to 9.9 kN (2.05 to 2.23 kip) at 1.03 to 1.12 x SP5, 10.8 kN (2.42 kip) at 1.25. Test 3 reached 8.1 kN (1.83 kip).
 The limits stop a test that leaves this range. They do not keep it stable, and an oscillation near 40 to 100 Hz can load the bolts while it stays inside them. The oscillation guard (0.12 mm) and the operator's stop at
 any fast oscillation therefore apply as before.
@@ -104,7 +106,7 @@ Specimen of 1.03 to 1.12 x SP5, actuator models that agree with test 1, solver i
 peak u_m 1.28 to 1.34 mm and peak force 7.0 to 7.4 kN (1.57 to 1.67 kip) at 1.03 to 1.12 x SP5.
 17c: the same 107 cases, all decay. 7 to 13 updates of K_R, peak u_m 1.62 to 1.69 mm and peak force 7.7 to 8.3 kN (1.74 to 1.87 kip) at 1.03 to 1.12 x SP5.
 
-16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The weight reaches 0.5 and falls below it only while K_R exceeds 1.19 k0, so in most runs it changes once or twice after the start.
+16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The weight falls below 0.5 only while K_R exceeds 1.19 k0. At 1.03 and 1.12 x SP5 its target changes once, 0.06 s after the start, and then stays at 0.5. At 1.25 x SP5 it also changes during the ground motion.
 16b: 107 runs with the corrected specimen force (`MTS_RTHS/trail17/weight_rule.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. Peak u_m 2.55 to 2.58 mm at 0.9 x SP5, 2.46 to 2.48 mm at 1.03, 2.30 to 2.32 mm at 1.25.
 16a: 24 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
 Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. More runs of tests 14a to 14c and 16a with 18 and 36 kg (1.03 x SP5) all decayed, and
@@ -123,12 +125,13 @@ stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at
 
 ## 5. Stop criteria
 - Any guard code other than 0 (table in `docs/refined_mesh_hinges.md`: 1 gap, 2 oscillation, 3 no valid estimate or estimate above the training range for 1 s, 4 stiffness, 5
-  active set not converged, 6 coarse step too long). The command is held. Do not repeat the test with the same settings.
+  active set not converged, 6 coarse step too long, 7 force or displacement signal not a finite number). The command is held. Do not repeat the test with the same settings.
 - Gap |u_N - u_m| more than 0.3 mm above the value of section 4, or an oscillation of `dm` that builds up (watch for 39 Hz): the operator pauses and stops.
-- The criteria of the SP5 procedure (bolts, valid flag, out-of-range flag, change of the initial slope).
+- The criteria of the SP5 procedure for the bolts and the change of the initial slope. The network is off, so the out-of-range flag is always 0 and the valid flag
+  only says that the signals are finite. They are no evidence that the estimate is right.
 - 16b and 17c: an oscillation above about 6 Hz after the start of the compensator (`gamma`, column 3 of `result.dual_rate_log`).
-- 14d differs from test 3 by more than 5 % RMS in u_N, or `replay agrees` is false (`dual_rate_results.py --single`): do not run 14a, 14b
-  and 14c. Push the record of 14d and wait for this check. The criterion uses the value on the original time axis, each record from the start of its ground motion. The aligned
+- 14a differs from test 4 by more than 5 % RMS in u_N, or `replay agrees` is false (`dual_rate_results.py --single`): do not run the remaining
+  dual-rate tests. Push the record of 14a and wait for this check before 14b. (14d passed it against test 3 with 2.6 %.) The criterion uses the value on the original time axis, each record from the start of its ground motion. The aligned
   value (shift of at most 4 samples) is printed for information only, because an alignment removes a part of the timing error.
 
 ## 6. If a step fails
@@ -138,23 +141,27 @@ stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at
 | `check_dual_rate_tools`, part 1 or 2 | No dual-rate tests. The laboratory code differs from the simulated code. Keep the output. |
 | Installer | Delete `model_ColumnSetup_dualrate.slx` if it was created, send the message. No dual-rate tests. |
 | Build | No dual-rate tests. Do not change the solver or tasking settings of the model. |
-| Timing, solver above its limit or overload | Run `main_ColumnSetup` with `timing1` (one element per member, 20 degrees of freedom). Its u_N differs by at most 4e-10 mm and the same 12 member ends yield (`docs/refined_mesh_hinges.md`), and its calls are 4 to 8 times shorter on the desktop. Tests 14a to 14d then use this mesh. The large model is reported as too slow for the target. |
+| Timing, solver above its limit or overload | Run `main_ColumnSetup` with `timing1` (one element per member, 20 degrees of freedom). Its u_N differs by at most 4e-10 mm and the same 12 member ends yield (`docs/refined_mesh_hinges.md`), and its calls are 4 to 8 times shorter on the desktop. All dual-rate tests then use this mesh. The large model is reported as too slow for the target. |
 | Timing, estimator or base rate above its limit | No dual-rate tests. |
 | Timing, "not reported" (0 us) | The task list of the target differs from three rates. Read the printed `TETInfo`. No dual-rate tests until the three values are known. |
 | `dual_rate_go` | Run only the tests marked GO. |
-| A trip in 14d or 14a | Skip the remaining dual-rate tests. |
+| A trip in 14a, 14b or 14c | Skip the remaining dual-rate tests. Tests 10 and 15 are run only if bolts and base have not moved. |
 | A trip in 16a | Skip 17a, 16b and 17c. Tests 10 and 15 are run. |
 | A trip in 17a, 16b or 17c, or an MTS limit reached | Do not repeat the test, and skip 17c. Check bolts and base, then run tests 10 and 15 only if nothing has moved. |
 
 ## 7. Results
-On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 K0` (14a and 16a: `--single TEST4.mat`, 14d: `--single TEST3.mat --repeat TEST3.mat TEST10.mat`) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. It takes about 1.5 min per
-record. The coarse steps come from the log of the target. For 16a and 16b it also gives the updates of K_R, and for 16b the range of the weight and the changes of its target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
+On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 6.99` (SP5 x 1.03, as for tests 3, 4 and 14d; 14a and 16a: `--single TEST4.mat`, 14d: `--single TEST3.mat --repeat TEST3.mat TEST10.mat`) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. It takes about 1.5 min per
+record. The coarse steps come from the log of the target. For 16a, 16b, 17a and 17c it also gives the updates of K_R, and for 16b and 17c the range of the weight and the changes of its target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
 output states for each test whether it stayed in the range of the common Lyapunov function (this function was found for gain 2, so the output is false for these tests), and the error of u_N
 in the regular steps, the extended coarse steps and the 0.1 s after each of them. A difference between 14d and 3 is a finding only if it
 exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Checks and open points
+- 23 December, second review: a force or displacement signal that is not a finite number now stops the command (code 7). Before, the command became NaN without a guard code. The timing check counts only
+  solves of more than one period, where the first ordinary solve counted before. A timing result is refused if it did not run the adaptive law or has a future date, and is deleted when the model is installed again or a new check starts.
+- 23 December, review: the timing check now runs the adaptive law too (before, it ran conventional coupling, so the fit was not timed). The setup script gave the right settings for
+  every answer at the prompt in R2026a. For test 10 they equal those stored in the record of test 3.
 - 23 December, 17c, MATLAB R2026a: `check_dual_rate_tools` passed with the settings of 17c. The interface block is not changed.
 - 23 December, 17a and the release of 16b, MATLAB R2026a: `check_dual_rate_tools` passed, and `main_ColumnSetup` gave the right settings for 14b, 16a, 16b and 17a and refused 16b and 17a without the YES. The interface block is not changed by this.
 - 23 December, new compensator of 16b, MATLAB R2026a: `check_robin_tools` and `check_dual_rate_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample. The installer worked on a scratch copy of the lab model

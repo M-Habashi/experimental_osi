@@ -1,5 +1,5 @@
 function [num, den] = derivative_compensator(dt)
-%DERIVATIVE_COMPENSATOR Compensator F = 1 + T s L(s) of test 16b (command gain 1), sampled at dt.
+%DERIVATIVE_COMPENSATOR Compensator F = 1 + T s L(s) of tests 16b and 17c (command gain 1), sampled at dt.
 % T: low-frequency tracking delay of the actuator model identified from the pre-test, a1 - b1 in
 % MTS_RTHS/trail17/weight_rule.py. L: low-pass with a pole pair at 9 Hz and a pole at 110 Hz, so F
 % tends to 1 near the 66 to 75 Hz mode of a softened specimen. Static gain 1.

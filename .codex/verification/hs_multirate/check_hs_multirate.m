@@ -93,6 +93,17 @@ for c = 1:3
 end
 fprintf('solver failures: codes %s, dd held: %s\n', mat2str(ok3), mat2str(hold3));
 assert(isequal(ok3, [4 5 6]) && all(hold3))
+% Measured force or displacement not finite: code 7 in the same sample, dd held and finite, in both models, also during a pause.
+for c = 1:4
+    f7 = fm(1:200); d7 = dm(1:200); p7 = zeros(200, 1); tb = p7; db = p7;
+    if c == 1, f7(100) = NaN; elseif c == 2, d7(100) = NaN; elseif c == 3, f7(100) = Inf; else, f7(100) = NaN; p7(90:110) = 1; end
+    [df, ~, ~, tf] = replay_hs_multirate(base, f7, 0, p7, d7, kx(1:200), prm);
+    clear hybrid_simulation_robin_runtime
+    for k = 1:200, [db(k), ~, tb(k)] = hybrid_simulation_robin_runtime(f7(k), d7(k)/1000, 0, NaN, p7(k), ps, hs.time, hs.ag, 1, K); end
+    assert(isequal(find(tf, 1), 100) && tf(end) == 7 && all(df(100:end) == df(99)) && isequal(tf, tb) && all(isfinite(df)) && all(db(100:end) == db(99)) && all(isfinite(db)))
+end
+clear hybrid_simulation_robin_runtime
+fprintf('signal not finite: code 7, dd held in both models\n');
 % Precedence in one sample: gap and solver failure together give the lower code.
 st = zeros(14, 1); st(3) = 5; pub = [zeros(3*base.n_floor+2, 1); -5; 0; 0]; pg.K_max = 1e7;
 [~, ~, ~, st] = hs_multirate_interface(0, 0, pub, base, st, 0, K, pg); assert(st(7) == 1)

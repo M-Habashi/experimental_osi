@@ -7,7 +7,7 @@
 %    single-rate R-D block, pause, and every stop condition (codes 1 to 6).
 %    Adaptive law of tests 14a and 14b: the same K_R as the single-rate R-D block at
 %    every sample, and a dual-rate u_N close to the single-rate one.
-%    Tests 16a and 16b: K_R and the compensator weight of the simulation at every
+%    Tests 16a, 16b, 17a and 17c: K_R and the compensator weight of the simulation at every
 %    sample, and the blended filter against filter().
 % 3) The settings refuse unknown tests and tests without go or timing files; the
 %    go decision and the timing verdict give the expected results.
@@ -83,20 +83,26 @@ folder = tempname;
 mkdir(folder);
 cleanup = onCleanup(@() rmdir(folder, 's'));
 s = dual_rate_settings(hs, 'timing', folder);
-assert(s.command_gain == 0 && isinf(s.guard_mm) && s.dual_rate_elements == 4)
+assert(s.command_gain == 0 && isinf(s.guard_mm) && s.dual_rate_elements == 4 && s.robin_source == 0 && s.compensator_switched)
 refused = @(test) isRefused(@() dual_rate_settings(hs, test, folder));
 assert(refused('14e') && refused('14a'), 'An unknown test, or a test without a go decision, must be refused.')
 r = dual_rate_go(7.5, 28, folder);
 assert(isequal(r.tests, {'14a', '14b', '14c', '14d', '16a', '16b', '17a', '17c'}) && refused('14a'), 'A test without a timing check must be refused.')
 period = [1 4 8]/2048;
-run = struct('stopped', '', 'trip', 0, 'long_solves', 9, 'seconds', 130, 'duration', 130);
+run = struct('stopped', '', 'trip', 0, 'coarse_step', [0; 1; 2; 1], 'seconds', 130, 'duration', 130);
 name = {'base rate', 'solver', 'estimator'};
 r = timingVerdict(0.6*period, period, [0.7 0.7 0.85], name, run);
 assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
-assert(refused('14a') && refused('14d'), 'A timing check of a model without the weight rule must be refused.')
-r.weight_rule = true;
+assert(refused('14a') && refused('14d'), 'A timing check without the adaptive law must be refused.')
+bad = {false, now; true, now + 1; true, now - 1};  % without the law, from the future, too old
+for k = 1:3
+    [r.adaptive_law, r.datenum] = bad{k, :};
+    save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
+    assert(refused('14a'))
+end
+[r.adaptive_law, r.datenum] = deal(true, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
 assert(s.dual_rate_elements == 1 && s.robin_source == 0 && s.command_gain == 1 && s.guard_mm == 2.5)
@@ -115,7 +121,7 @@ assert(s.robin_override.K_event == 0.1 && s.feedforward && s.compensator_switche
 s = dual_rate_settings(hs, '16b', folder);
 assert(s.robin_override.K_event == 0.1 && s.feedforward && s.compensator_switched && s.intensity_factor == 0.25)
 % Runs that must fail (output suppressed, so that no FAIL is printed here)
-bad = {struct('stopped', 'Overload'), struct('trip', 5), struct('long_solves', 0), struct('seconds', 60)};
+bad = {struct('stopped', 'Overload'), struct('trip', 5), struct('coarse_step', [0; 1; 1]), struct('seconds', 60)};
 for k = 1:numel(bad)
     q = run; f = fieldnames(bad{k}); q.(f{1}) = bad{k}.(f{1});
     [~, r] = evalc('timingVerdict(0.6*period, period, [0.7 0.7 0.85], name, q)');

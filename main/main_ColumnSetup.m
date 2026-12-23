@@ -44,7 +44,7 @@ projectFolder = fileparts(mfilename('fullpath'));
 
 disp('===============================================================')
 disp('                         Column Setup                          ')
-disp('                        Simulation To.ol                        ')
+disp('                        Simulation Tool                        ')
 disp('===============================================================')
 
 %% Test Inputs
@@ -53,7 +53,7 @@ testname = test_type;
 
 %% Hybrid Simulation Parameters
 % SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
-% Tests 14a to 14d, 16a, 16b, 17a and 17c: answer their name at the prompt below; nothing is edited here.
+% Tests 14a to 14d, 15, 16a, 16b, 17a and 17c: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -112,15 +112,21 @@ hs.sol_osi_override = struct( ...
 
 
 % Dual-rate tests (docs/procedure/Dual_rate_tests_14.md). A name replaces the
-% settings above by the simulated ones of that test. Enter keeps them.
+% settings above by the simulated ones of that test. Enter keeps them (test 10). 15 keeps
+% them too and names the record: white noise, signal_selector 3.
 hs.dual_rate = 0;
 dual_rate_test = strtrim(input( ...
-    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b, 17a, 17c): ', 's'));
-if ~isempty(dual_rate_test)
+    'Test (Enter = settings above, 15, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b, 17a, 17c): ', 's'));
+if strcmp(dual_rate_test, '15')
+    test_type = 'sp5_test15_id_g1';
+    testname = test_type;
+elseif ~isempty(dual_rate_test)
     hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
-    if any(strcmp(dual_rate_test, {'16b', '17a', '17c'}))
-        assert(strcmp(strtrim(input(['Test 16a (for 17c also 16b and 17a) was valid, and the MTS force and displacement limits of ' ...
-            'Dual_rate_tests_14.md, section 3, are set? Type YES: '], 's')), 'YES'), 'Not confirmed: test %s is not set up.', dual_rate_test)
+    before = struct('t14b', '14a (within 5 % of test 4)', 't14c', '14a (within 5 % of test 4)', 't16a', '14a (within 5 % of test 4)', ...
+        't17a', '14b and 16a', 't16b', '16a', 't17c', '17a and 16b');
+    if isfield(before, ['t' dual_rate_test])
+        assert(strcmp(strtrim(input(sprintf(['Were the results of %s checked and valid, and are the MTS limits of ' ...
+            'Dual_rate_tests_14.md, section 3, set? Type YES: '], before.(['t' dual_rate_test])), 's')), 'YES'), 'Not confirmed: test %s is not set up.', dual_rate_test)
     end
     test_type = ['sp5_test' dual_rate_test '_dual_rate'];
     testname = test_type;
@@ -212,7 +218,7 @@ disp(file_name)
 
 %% Test Signal Parameters
 
-% Select the active test signal manually in Simulink.
+% signal_selector is set below, before the model is opened. Other values: change it in Simulink.
 tend = inf;
 
 [hs.fem, hs.fem_file, hs.fem_name] = loadFemDefinition( ...
@@ -282,7 +288,7 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
     'robin_estimator', hs.robin_estimator_file));
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
-% Test 16b: weight of the compensator from the Robin stiffness, see compensator_weight.m.
+% Tests 16b and 17c: weight of the compensator from the Robin stiffness, see compensator_weight.m.
 hs_comp = struct('enable', double(hs.dual_rate && hs.compensator_switched), ...
     'K0', 1e6*robin_est.K0, 'weight', 0.5, 'ramp', 0.1);
 if hs.feedforward
@@ -433,6 +439,9 @@ tg = connect_speedgoat_target;
 fileLogRunCountBefore = height(list(tg.FileLog));
 load_system(model);
 set_param([model '/columnSetup/Constant'], 'Value', num2str(hs.command_gain));
+signal_selector = 7 - 4*strcmp(dual_rate_test, '15');   % 7: hybrid simulation, 3: white noise of the identification
+set_param([model '/Signal Generation/signal_selector'], 'Value', num2str(signal_selector));
+fprintf('  signal_selector set to %d: confirm it in Simulink\n', signal_selector)
 osi_gain_enable_parameter = Simulink.Parameter(0);
 osi_gain_enable_parameter.CoderInfo.StorageClass = 'ExportedGlobal';
 assignin(get_param(model, 'ModelWorkspace'), ...
@@ -520,7 +529,7 @@ end
 dual_rate_log = [];
 if size(Results{1}, 2) >= 33
     % coarse step [solver periods] and active-set iterations of the last solve,
-    % compensator weight (models with tests 16a and 16b)
+    % compensator weight (models installed since 23 December)
     dual_rate_log = Results{1}(:,32:min(end, 34));
 end
 
@@ -534,7 +543,8 @@ units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
     'b_fast', 'dimensionless', 'trip_reason', 'code', ...
     'valid', 'logical', 'decision', 'code', ...
     'g_armed', 'logical', 'u_osi', 'mm', ...
-    'robin_log', 'kN/mm (1:6), flag (7:8), N/m (9), flag (10)');
+    'robin_log', 'kN/mm (1:6), flag (7:8), N/m (9), flag (10)', ...
+    'dual_rate_log', 'solver periods (1), iterations (2), dimensionless (3)');
 
 result = struct('t', t, 'dd', dd, 'dc', dc, 'dm', dm, ...
     'fm', fm, 'am', am, 'fs', fs, 'dt', dt, ...

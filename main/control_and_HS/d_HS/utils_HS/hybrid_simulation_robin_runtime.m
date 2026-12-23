@@ -13,6 +13,7 @@ function [dd, state, tripped] = hybrid_simulation_robin_runtime(fm, dm_m, am, ..
 %   2: oscillation: the running RMS of dm above 6 Hz (0.5 s memory) exceeds
 %      prm.osc_mm and the fraction prm.osc_share of the running RMS of dm
 %   3: no valid external Robin stiffness for 1 s
+%   7: measured force or displacement not a finite number (also during a pause)
 % Inf disables 1 and 2.
 % state: step_HS_robin state (desktop checks; the block uses dd only).
 % Units: fm [N], dm_m [m], am [m/s^2], m_hat [kg], time [s], ag [m/s^2],
@@ -30,6 +31,14 @@ if isempty(rd_state)
     hp = [1000*dm_m; 1000*dm_m; 0; 0];  % dm[k-1], dm[k-2], filtered [k-1], [k-2]
     ms = zeros(2, 1);
     stale = 0;
+end
+
+if ~isfinite(fm + dm_m)
+    if trip == 0, trip = 7; end
+    state = rd_state;
+    tripped = trip;
+    dd = dd_hold;
+    return
 end
 
 vm = (dm_m - x_prev)/prm.dt;    % every sample, also while paused

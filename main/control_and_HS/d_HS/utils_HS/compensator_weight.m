@@ -1,5 +1,5 @@
 function gamma = compensator_weight(K_R, pause_enable, c, dt)
-%COMPENSATOR_WEIGHT Weight of the feedforward compensator (test 16b), one sample.
+%COMPENSATOR_WEIGHT Weight of the feedforward compensator (tests 16b and 17c), one sample.
 % gamma follows min(c.weight, G) with G = 1 - 1.75 (K_R/c.K0 - 0.9), at most 1/c.ramp per
 % second. K_R [N/m] is the Robin stiffness in use, so the target changes only with an update of K_R.
 % For fixed K_R, specimen stiffness and coarse step, every history of gamma in [0, G] meets the

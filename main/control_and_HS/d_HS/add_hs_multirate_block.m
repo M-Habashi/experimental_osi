@@ -26,6 +26,8 @@ end
 assert(isfile(model_file), 'Model not found: %s', model_file)
 new_file = fullfile(fileparts(model_file), 'model_ColumnSetup_dualrate.slx');
 assert(~isfile(new_file), '%s exists already: delete it to install again.', new_file)
+timing = fullfile(fileparts(model_file), 'saved_results', 'dual_rate', 'timing.mat');
+if isfile(timing), delete(timing), end           % a new model needs a new timing check
 copyfile(model_file, new_file);
 fileattrib(new_file, '+w');
 [~, model] = fileparts(new_file);

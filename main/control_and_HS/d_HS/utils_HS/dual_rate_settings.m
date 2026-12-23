@@ -1,7 +1,7 @@
 function hs = dual_rate_settings(hs, test, project_folder)
 %DUAL_RATE_SETTINGS Complete settings of the dual-rate tests; nothing else is admitted.
 %   timing, timing1: execution time without actuator motion (hydraulics OFF),
-%                    with 4 elements or 1 element per member
+%                    with 4 elements or 1 element per member; adaptive law and compensator on
 %   14a: adaptive Robin-Dirichlet, frame as designed (no hinge yields)
 %   14b: adaptive Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
 %   14c: conventional coupling, hinge strength 0.1
@@ -19,7 +19,7 @@ function hs = dual_rate_settings(hs, test, project_folder)
 names = {'timing', 'timing1', '14a', '14b', '14c', '14d', '16a', '16b', '17a', '17c'};
 k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
-source = [-1 -1 0 0 -1 -1 0 0 0 0];
+source = [0 0 0 0 -1 -1 0 0 0 0];               % the timing check runs the adaptive law too
 strength = [0.05 0.05 1 0.1 0.1 1 1 1 0.1 0.1];
 switched = any(k == [1 2 8 10]);                % the timing check runs the compensator too
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
@@ -44,7 +44,7 @@ else
         test, go.k0/1e6, go.mass)
     timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
     assert(timing.pass, 'The last timing check did not pass.')
-    assert(isfield(timing, 'weight_rule'), 'The timing check is older than the weight rule of test 16b: install the dual-rate model again and repeat it.')
+    assert(isfield(timing, 'adaptive_law') && timing.adaptive_law, 'The timing check did not run the adaptive law: install the dual-rate model again and repeat it.')
     fixed.dual_rate_elements = timing.elements;
     if source(k) == 0
         law = hs.robin_override;
@@ -63,5 +63,6 @@ function r = readToday(file, name)
 assert(isfile(file), 'Run %s first (%s is missing).', name, file)
 S = load(file, 'r');
 r = S.r;
-assert(now - r.datenum < 0.75, 'The result of %s is older than 18 hours: run it again.', name)
+age = now - r.datenum;
+assert(age >= 0 && age < 0.75, 'The result of %s is older than 18 hours or has a future date: run it again.', name)
 end

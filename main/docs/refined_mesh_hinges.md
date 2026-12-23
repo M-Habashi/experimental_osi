@@ -99,7 +99,7 @@ the pre-test stiffness.
 ### Stopping conditions (one specification for the single-rate and the dual-rate model)
 
 All conditions act in `hs_multirate_interface`, which holds `dd` at its last value. The single-rate R-D block has conditions 1 to
-3 with the same settings.
+3 and 7 with the same settings.
 
 | Code | Condition | Evaluated | Duration before the hold |
 |---|---|---|---|
@@ -109,10 +109,11 @@ All conditions act in `hs_multirate_interface`, which holds `dd` at its last val
 | 4 | least-squares stiffness above `k_adm` (1.5 x K0 of the estimator file) | start of every coarse step | 8 coarse steps in a row |
 | 5 | active set not converged within `max_periods` solver periods | every solver period | none after the last iteration |
 | 6 | coarse step longer than `max_periods` solver periods | start of a coarse step | none |
+| 7 | measured force or displacement not a finite number | every sample, also during a pause, before the sample is used | none |
 
 - Precedence: the first condition latches its code; if several hold in one sample, the lowest code is logged. The solver
   reports its first failure only.
-- Conditions are evaluated while the test is not paused. A failure of the solver during a pause is logged at the release.
+- Conditions 1 to 6 are evaluated while the test is not paused. A failure of the solver during a pause is logged at the release.
 - Time to the hold for condition 4: 8 coarse steps are not a fixed time. From the first violating estimate at the output of the estimator
   block to the hold: 19.5 to 67.9 ms with a solver period of 4 samples (solves of 1 to 4 periods), 11.7 to 66.9 ms with 2 samples
   (1 to 8 periods). The least-squares estimate itself has a memory of 0.5 s.

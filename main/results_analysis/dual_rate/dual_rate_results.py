@@ -1,4 +1,4 @@
-"""Results of the dual-rate tests 14a to 14d, 16a and 16b for the multi-time-step report (analysis workstation, Python).
+"""Results of the dual-rate tests 14a to 14d, 16a, 16b, 17a and 17c for the multi-time-step report (analysis workstation, Python).
 
     python dual_rate_results.py RECORD.mat [--single TEST4.mat] [--repeat TEST3.mat TEST10.mat] [--k0 6.79] [--out FOLDER]
     python dual_rate_results.py --selftest
@@ -11,12 +11,14 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
             to --k0, the stiffness identified in test 1 [kN/mm]); motion part of the record
   parts     the RMS error of u_N in regular steps, in extended coarse steps and in the 0.1 s after each of them [% of the RMS reference],
             against the reference structure, and against a replay with a solver period of one sample (integration error alone)
+  complete  true if the record covers the whole ground motion without a pause or a guard code. "difference at most 5 %" is true only for a
+            complete record whose replay agrees
   tracking  largest |u_N - u_m| [mm], delay between u_N and u_m [ms]
   events    solves, extended solves, largest coarse step, active-set iterations, yielded member ends, guard code
   ranges    applied Robin stiffness, posterior mean and 5 to 95 % quantiles of the tangent stiffness while the specimen moves [k0 of SP5],
             and whether each quantity stayed in the range of the common Lyapunov function (CERTIFIED)
-  Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b: event-triggered update)
-  compensator    16b: range of its weight during the motion and the number of changes of its target; the replayed weight must equal the log
+  Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b, 17a, 17c: event-triggered update)
+  compensator    16b and 17c: range of its weight during the motion and the number of changes of its target; the replayed weight must equal the log
   --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a and 16a: test 4, 14d: test 3). Both records start at the start of
             the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
@@ -237,12 +239,13 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
     command = un + d['gamma'] * (lfilter(*d['ff'], un) - un) if 'gamma' in d else un
     e_cmd = float(np.abs(lfilter(*LEAD, command) - d['dd'])[active].max())
     w = slice(start + RS.RECORD.start, min(start + RS.RECORD.stop, len(un)))
+    complete = bool(len(un) >= start + RS.RECORD.stop and active[start:start + RS.RECORD.stop].all() and not d['log'][:, 9].any())
     ref = HF.reference(d['strength'], k0_id / K_SP5, ground_scale=d['intensity'] / .25)[0][:, 3]
     ref = ref[RS.RECORD.start:RS.RECORD.start + w.stop - w.start]
     um = d['dm']
     err = lambda x: float(100 * np.linalg.norm(x - ref) / np.linalg.norm(ref))
     L = np.array(s.solves)
-    r = dict(record=str(path), test=d.get('test'), replay_minus_logged_command_mm=e_cmd, J_N=err(un[w]), J_P=err(um[w]),
+    r = dict(record=str(path), test=d.get('test'), complete=complete, replay_minus_logged_command_mm=e_cmd, J_N=err(un[w]), J_P=err(um[w]),
              peak_u_N_mm=float(np.abs(un[w]).max()), max_gap_mm=float(np.abs(un - um)[active].max()), delay_ms=lag(un[w], um[w]),
              ends_yielded=int((s.fr.p != 0).sum()), guard_code=int(d['log'][:, 9].max()))
     # events: the log of the target, checked against the replay
@@ -285,7 +288,7 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
     if single:
         v6, k6 = single_rate(single)
         r['difference to the single-rate test'] = q = difference(un[w], k6, v6, w.stop - w.start)
-        r['difference at most 5 %'] = q['original time axis [%]'] <= 5.
+        r['difference at most 5 %'] = complete and r['replay agrees'] and len(v6) >= k6 + w.stop - w.start and q['original time axis [%]'] <= 5.
     if repeat:
         (a, ka), (b, kb) = map(single_rate, repeat)
         r['difference between the repeated tests'] = difference(b[kb:kb + w.stop - w.start], ka, a, w.stop - w.start)
@@ -347,6 +350,7 @@ def selftest():
     assert a['replay agrees'] and a['events']['extended_solves'] == a['events']['replay']['extended_solves'], a['events']
     assert c['replay agrees'] and c['compensator']['changes'] == changes and c['Robin updates']['applied'] < c['Robin updates']['estimates'], c
     assert not b['replay agrees'] and b['events']['largest_coarse_step_samples'] == 12, b['events']
+    assert not a['complete'] and not a['difference at most 5 %'], 'a record of 30 s must not pass'
     assert a['difference between the repeated tests']['original time axis [%]'] < 1e-9
     assert abs(a['ranges [k0 of SP5]']['robin'][0] - 5.5 / K_SP5) < .1 and not a['in the range of the common Lyapunov function']['elastic_frame']
     print(json.dumps(a, indent=1))

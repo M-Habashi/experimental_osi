@@ -4,7 +4,8 @@ function r = dual_rate_timing_check(tg, model, hs, project_folder, duration)
 % HYDRAULIC SUPPLY MUST BE OFF: the command gain is 0, but the controller runs.
 % The frame receives the ground motion with a hinge strength of 0.05, so many
 % ends yield and the solver runs its longest call (elastic step and one
-% active-set iteration) again and again; the estimator runs without its network.
+% active-set iteration) again and again; the adaptive law and the compensator run,
+% the estimator runs without its network.
 % Limits on the largest execution time: 70 % of the period (base rate and
 % solver), 85 % (estimator, 8 samples). Also required: no overload or early
 % stop, all rates reported, solves of more than one period, no guard code.
@@ -16,11 +17,13 @@ load_system(model);
 ports = get_param([model '/Signal Generation/HS MR interface'], 'Ports');
 assert(ports(1) == 7 && ports(2) == 6, 'The dual-rate model is older than tests 16a and 16b: delete %s.slx and run add_hs_multirate_block.', model)
 chart = find(sfroot, '-isa', 'Stateflow.EMChart', 'Path', [model '/Signal Generation/HS MR interface']);
-assert(contains(chart.Script, 'compensator_weight(K_R'), 'The dual-rate model is older than the weight rule of test 16b: delete %s.slx and run add_hs_multirate_block.', model)
+assert(contains(chart.Script, 'compensator_weight(K_R'), 'The dual-rate model is older than the weight rule of tests 16b and 17c: delete %s.slx and run add_hs_multirate_block.', model)
 period = [1 hs.dual_rate_period 8]/2048;
 limit = [0.70 0.70 0.85];
 name = {'base rate', 'solver', 'estimator'};
 
+folder = fullfile(project_folder, 'saved_results', 'dual_rate');
+if isfile(fullfile(folder, 'timing.mat')), delete(fullfile(folder, 'timing.mat')), end % an earlier PASS ends here
 evalin('base', 'clear logsout')
 slbuild(model);
 tg = loadModel(tg, model);
@@ -47,20 +50,19 @@ disp(info)
 if strcmpi(char(tg.status), 'running'), stop(tg), end
 
 data = readLog(tg, before);
-trip = 0; long_solves = 0; seconds = 0;
+trip = 0; coarse_step = 0; seconds = 0;
 if ~isempty(data)
     assert(size(data, 2) >= 34, 'The log has %d columns, expected 34 (dual-rate model).', size(data, 2))
     trip = max(data(:, 31));
-    long_solves = nnz(diff(data(:, 32)) > 0);
+    coarse_step = data(:, 32);
     seconds = size(data, 1)/2048;
 end
 r = timingVerdict(largest, period, limit, name, struct('stopped', stopped, 'trip', trip, ...
-    'long_solves', long_solves, 'seconds', seconds, 'duration', duration));
+    'coarse_step', coarse_step, 'seconds', seconds, 'duration', duration));
 r.elements = hs.dual_rate_elements;
-r.weight_rule = true;                         % the timed model has the weight rule of test 16b (checked above)
+r.adaptive_law = hs.robin_source == 0;        % the adaptive law and the compensator were timed
 r.datenum = now;
 r.TETInfo = info;
-folder = fullfile(project_folder, 'saved_results', 'dual_rate');
 if ~isfolder(folder), mkdir(folder); end
 save(fullfile(folder, 'timing.mat'), 'r')
 save(fullfile(folder, ['timing_' datestr(now, 'yyyymmdd_HHMMSS') '.mat']), 'r')
