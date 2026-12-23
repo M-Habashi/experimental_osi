@@ -57,26 +57,26 @@ assert(max(abs(K_4 - K_1)) < 1e-3 && min(K_1) < 0.9*max(K_1) && norm(u_4 - u_1) 
 %% Tests 16a and 16b against the simulation (MTS_RTHS/trail17/event_tests_gain1.py)
 ev = load(fullfile(project_root, 'saved_results', 'dual_rate_reference', 'events_16b.mat'));
 law.K_event = 0.1;
-comp = struct('enable', 1, 'K_on', ev.K_on, 'K_off', ev.K_off, 'weight', 0.5, 'dwell', 1, 'ramp', 0.1);
-est = load(fullfile(project_root, 'saved_results', 'robin_estimator', 'sp5_flow_g1.mat'));
-num = est.ff_num*sum(est.ff_den)/sum(est.ff_num);
+comp = struct('enable', 1, 'K0', 6788110.2354237965, 'weight', 0.5, 'ramp', 0.1);
+[num, den] = derivative_compensator(1/2048);
+assert(max(abs([num - ev.num, den - ev.den])) < 1e-9 && abs(sum(num)/sum(den) - 1) < 1e-9 && all(abs(roots(den)) < 1))
 n = numel(ev.fm); K_1 = zeros(n, 1); g_1 = K_1; y_1 = K_1; y_0 = K_1;
 clear robin_adaptive_stiffness compensator_weight feedforward_blend
 for k = 1:n
-    [K_1(k), K_hat] = robin_adaptive_stiffness(ev.fm(k), ev.um(k)/1000, ev.am(k), NaN, 0, law);
-    g_1(k) = compensator_weight(K_hat, 0, comp, 1/2048);
-    y_1(k) = feedforward_blend(ev.un(k), g_1(k), num, est.ff_den);
+    K_1(k) = robin_adaptive_stiffness(ev.fm(k), ev.um(k)/1000, ev.am(k), NaN, 0, law);
+    g_1(k) = compensator_weight(K_1(k), 0, comp, 1/2048);
+    y_1(k) = feedforward_blend(ev.un(k), g_1(k), num, den);
 end
 clear compensator_weight feedforward_blend
 off = comp; off.enable = 0;
-for k = 1:n, y_0(k) = feedforward_blend(ev.un(k), compensator_weight(0, 0, off, 1/2048), num, est.ff_den); end
+for k = 1:n, y_0(k) = feedforward_blend(ev.un(k), compensator_weight(0, 0, off, 1/2048), num, den); end
 clear robin_adaptive_stiffness compensator_weight feedforward_blend
-y = ev.un + g_1.*(filter(num, est.ff_den, ev.un) - ev.un);
+y = ev.un + g_1.*(filter(num, den, ev.un) - ev.un);
 updates = nnz(diff(K_1));
 fprintf('tests 16a, 16b: %d updates of K_R, difference to the simulation %.1e N/m, weight %.1e, filter %.1e mm\n', ...
     updates, max(abs(K_1 - ev.K_R)), max(abs(g_1 - ev.gamma)), max(abs(y_1 - y)))
 assert(max(abs(K_1 - ev.K_R)) < 1e-3 && max(abs(g_1 - ev.gamma)) < 1e-9 && max(abs(y_1 - y)) < 1e-6)
-assert(updates > 2 && max(g_1) == 0.5 && g_1(end) == 0 && isequal(y_0, ev.un), 'The reference must contain updates and a switch on and off, and a weight of 0 must pass the command.')
+assert(updates > 2 && max(g_1) == 0.5 && any(diff(g_1) < 0) && isequal(y_0, ev.un), 'The reference must contain updates and a reduction of the weight, and a weight of 0 must pass the command.')
 
 %% 3) Settings, go decision and timing verdict
 folder = tempname;
@@ -95,8 +95,8 @@ r = timingVerdict(0.6*period, period, [0.7 0.7 0.85], name, run);
 assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
-assert(refused('14a') && refused('14d'), 'A timing check of a model without tests 16a and 16b must be refused.')
-r.events = true;
+assert(refused('14a') && refused('14d'), 'A timing check of a model without the weight rule must be refused.')
+r.weight_rule = true;
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
 assert(s.dual_rate_elements == 1 && s.robin_source == 0 && s.command_gain == 1 && s.guard_mm == 2.5)

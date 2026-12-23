@@ -3,8 +3,8 @@
 **Status, 22 December, 18:25: 14d is done and valid. Next: section 2 again, then 14a, 14b, 14c, 16a. 16b is on hold: do not run it.**
 
 Review of the softened specimen, 23 December. The earlier simulations held a part of the specimen force over each 0.49 ms step, which acts as extra damping while the specimen
-is soft. With this corrected, 75 runs each of 14a, 14b, 14c and 16a all decayed (five models of actuator and specimen, 0.9, 1.03 and 1.25 x SP5, 0 to 10 ms of added delay). 16b diverged
-in 2 of 75 runs: the 28 kg model B at 0.9 x SP5, if the actuator is 4 or 6 ms slower than identified. Without added delay all runs of 16b decayed.
+is soft. With this corrected, 75 runs each of 14a, 14b, 14c and 16a all decayed (five models of actuator and specimen, 0.9, 1.03 and 1.25 x SP5, 0 to 10 ms of added delay). The first design of
+16b diverged in 2 of 75 runs. It is replaced by the compensator of section 1, with which all 107 runs decay. **16b stays on hold until the test lead releases it.**
 Limits of `dual_rate_go`: 128 more runs with 18 and 36 kg, and 64 runs at 1.0 x SP5 with 28 and 36 kg and light damping. Only one model fails: B with 36 kg and 625 N s/m, if the actuator is
 4 ms (14a and 16a at 0.9 x SP5) or 6 ms (14c at 1.0 x SP5) slower. The lower stiffness limit is therefore 1.0 x SP5 instead of 0.9. The 6 ms case also diverges in a simulation of
 14d, which was stable on the rig, so the record of 14d excludes it. Details: `MTS_RTHS/trail17/force_hold.py`.
@@ -26,7 +26,7 @@ more periods, and the next coarse step is longer.
 | 14b | Adaptive R-D, law of test 4 | 0 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 | 16a | Adaptive R-D, event-triggered update | 0 | 1 (as designed) | 14a, but the Robin stiffness takes the new estimate only when it differs by more than 10 %. The event comes from the specimen. The question is whether about 10 updates give the response of 14a, which has about 2600. |
-| 16b | As 16a, with the switched compensator | 0 | 1 (as designed) | The feedforward compensator is switched on and off during the test. The event changes the control architecture. |
+| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The weight of the compensator follows K_R, so an event that changes K_R also changes the control architecture. |
 
 The three sources of an event are therefore each tested once: numerical substructure (14b, a solve that takes longer), specimen (16a), control
 architecture (16b).
@@ -43,29 +43,27 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
 
 **Rule of 16a** (`K_event = 0.1` in `step_HS_robin.m`): K_R takes the estimate K_hat when |K_hat - K_R| > 0.1 max(K_R, 0.3 K_cal). The estimate itself is still made every 20 ms.
 
-**Rule of 16b** (`compensator_weight.m`, `feedforward_blend.m`): the command is u_N + gamma (F{u_N} - u_N), F = compensator designed for gain 1 (`sp5_flow_g1.mat`).
-- gamma = 0 at the start and when K_hat > 1.1 k0 (7.47 kN/mm). gamma = 0.5 when K_hat < 0.9 k0 (6.11 kN/mm) and at least 1 s after the last switch. gamma changes by 0.5 in 0.05 s.
-- The stiffness thresholds are experimental settings. They cannot establish a delay margin.
-  At half weight with conventional coupling, actuator B with 28 kg and 625 N s/m gives only 2–2.5 ms at the sampled stiffnesses from 0.3 to 1.0 k0.
-  For R-D coupling at 0.7 k0 with K_R = k, the mode grows at 4 ms and 15 ms even though it decays at 10 ms.
-- At 0.3 k0 the B fit with 29 kg and 2046 N s/m has growth near 50 Hz with half weight and no added delay.
-  With zero weight the 28 kg model has growing modes at 0.3–0.5 k0 with added delays as small as 2–3 ms. In a test the specimen is that soft for less than 0.19 s at a time, and
-  the runs of 14a–c and 16a decay (see the top of this document).
-  These are frozen-loop predictions (MTS_RTHS/trail17/softened_modes.py), not hardware observations.
-- In simulations at 0.9 and 1.03 times SP5 the weight switched on once. Switching off occurred at 1.12 and above on this grid.
-  Peak motion reached 2.53 mm at 10 ms added delay and about 2.60 mm at 15 ms, above 2.48 mm in test 3.
+**Rule of 16b** (`derivative_compensator.m`, `compensator_weight.m`, `feedforward_blend.m`): the command is u_N + gamma (F{u_N} - u_N).
+- F = 1 + T s L(s): T = 67 ms is the low-frequency tracking delay of the actuator model from the pre-test, L a low-pass (pole pair at 9 Hz, pole at 110 Hz). F has static gain 1 and tends to 1 above 60 Hz.
+- gamma = min(0.5, G), G = 1 - 1.75 (K_R/k0 - 0.9), not below 0. This is 0.5 up to K_R = 1.19 k0 (8.05 kN/mm) and 0.34 at the upper limit of K_R (1.28 k0). gamma starts at 0 and changes by at most 0.5 in 0.05 s.
+  It uses the Robin stiffness in use, so the target changes only when an event changes K_R. There are no thresholds and no dwell time. gamma is held during a pause and after a trip.
+- Why G: for a fixed specimen stiffness, K_R and coarse step, every history of gamma between 0 and G is stable in 3431 of 3435 linear modes (five models, 0 to 10 ms of added delay). The other four are model B with 28 kg at 0.5 to 0.58 k0 and 4 to 6 ms.
+  A specimen stiffness that varies at the same time is covered by simulation only: 107 runs, all decay (section 4).
+- Why 0.5: a weight of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3.
+- The first design of 16b (compensator of `sp5_flow_g1.mat`, weight switched at 0.9 and 1.1 k0) diverged in 2 of 75 runs and is removed from the code.
+- The command is amplified near 9 Hz (3.1 times at half weight). Look at the noise of `dc` and `dm` near 9 Hz first.
 
 ## 2. Preparation on the lab PC (R2020b, in this order)
 1. Pull `tao_remote` after the pull request with tests 16a and 16b is merged. `model_ColumnSetup_00.slx` is not changed by it. If the
    lab model was changed after the last commit, commit or copy it first.
 2. `check_robin_tools`, then `check_dual_rate_tools`. The last line must be "All dual-rate checks passed." (2 to 10 min).
-3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs and one new output), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
+3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs, one new output and the new weight rule of 16b), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
    yet, and stops with a message if the release, a block, or an earlier installation is not as expected. `model_ColumnSetup_00.slx`
    is not changed.
 4. Hydraulic supply OFF. Run `main_ColumnSetup`, answer `timing` at the prompt "Dual-rate test". The script builds, loads and
    runs the model for 130 s and prints PASS or FAIL. Answer `timing1` instead for the mesh of test 14d (one element per member, 20 degrees of freedom). Tests 14a to 14c, 16a and 16b use the mesh of
    the last check that passed. Only a passed `timing` shows that the frame of 146 degrees of freedom runs in real time. Stop the model before the hydraulic supply is switched on: the controller
-   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator. The check runs with both switched on. The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
+   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator with its weight rule. The check runs with both switched on. The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
    `model_ColumnSetup_00`, without the 512 Hz solver.
 5. `dual_rate_go(7.5, 28)`: stiffness [kN/mm] and mass [kg] of test 1 by least squares (1.10 x SP5; mass 19 to 35 kg depending on the
    frequency band). It must print GO for all tests. Do not use the values printed by `pretest.py`.
@@ -89,11 +87,12 @@ Specimen of 1.03 to 1.12 x SP5, actuator models that agree with test 1, solver i
 | 14b | 6.9 to 7.1 | 64 | 1.20 to 1.25 | 1.66 to 1.73 | 20 to 25 |
 | 14c | 35 to 38 | 59 | 1.57 to 1.59 | 2.09 to 2.15 | 22 to 28 |
 | 16a | 8.1 to 8.9 | 64 to 65 | 1.54 to 1.61 | 2.41 to 2.51 | 0 |
-| 16b | 6.0 to 6.6 | 43 to 50 | 1.14 to 1.18 | 2.56 to 2.64 | 0 |
+| 16b | 5.1 to 5.3 | 33 | 0.92 to 0.94 | 2.60 to 2.69 | 0 |
 
-16a: 7 to 11 updates of K_R in the simulation. 16b: 9 to 13 updates and 1 or 2 switches of the compensator. If the specimen does not return above 1.1 k0, it stays on.
-16a and 16b: 48 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
-Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. 40 more runs of tests 14a to 14c, 16a and 16b with 18 and 36 kg (1.03 x SP5) all decayed, and
+16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The weight reaches 0.5 and falls below it only while K_R exceeds 1.19 k0, so in most runs it changes once or twice after the start.
+16b: 107 runs with the corrected specimen force (`MTS_RTHS/trail17/weight_rule.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. Peak u_m 2.55 to 2.58 mm at 0.9 x SP5, 2.46 to 2.48 mm at 1.03, 2.30 to 2.32 mm at 1.25.
+16a: 24 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
+Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. More runs of tests 14a to 14c and 16a with 18 and 36 kg (1.03 x SP5) all decayed, and
 J_N changed by at most 0.3 points. `dual_rate_go` accepts 18 to 36 kg and 1.0 to 1.25 x SP5.
 
 J_N and J_P are the errors of u_N and u_m against the reference structure. Measured with the single-rate model today: test 3 J_N 34.6 %, J_P 61.9 %, gap 2.06 mm;
@@ -112,7 +111,7 @@ stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at
   active set not converged, 6 coarse step too long). The command is held. Do not repeat the test with the same settings.
 - Gap |u_N - u_m| more than 0.3 mm above the value of section 4, or an oscillation of `dm` that builds up (watch for 39 Hz): the operator pauses and stops.
 - The criteria of the SP5 procedure (bolts, valid flag, out-of-range flag, change of the initial slope).
-- 16b: an oscillation above about 6 Hz after the compensator switches on (`gamma`, column 3 of `result.dual_rate_log`).
+- 16b: an oscillation above about 6 Hz after the start of the compensator (`gamma`, column 3 of `result.dual_rate_log`).
 - 14d differs from test 3 by more than 5 % RMS in u_N, or `replay agrees` is false (`dual_rate_results.py --single`): do not run 14a, 14b
   and 14c. Push the record of 14d and wait for this check. The criterion uses the value on the original time axis, each record from the start of its ground motion. The aligned
   value (shift of at most 4 samples) is printed for information only, because an alignment removes a part of the timing error.
@@ -133,14 +132,16 @@ stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at
 
 ## 7. Results
 On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 K0` (14a and 16a: `--single TEST4.mat`, 14d: `--single TEST3.mat --repeat TEST3.mat TEST10.mat`) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. It takes about 1.5 min per
-record. The coarse steps come from the log of the target. For 16a and 16b it also gives the updates of K_R and the switches of the compensator. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
+record. The coarse steps come from the log of the target. For 16a and 16b it also gives the updates of K_R, and for 16b the range of the weight and the changes of its target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
 output states for each test whether it stayed in the range of the common Lyapunov function (this function was found for gain 2, so the output is false for these tests), and the error of u_N
 in the regular steps, the extended coarse steps and the 0.1 s after each of them. A difference between 14d and 3 is a finding only if it
 exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Checks and open points
-- 23 December, tests 16a and 16b, MATLAB R2026a: `check_dual_rate_tools` passed. K_R and gamma equal those of the simulation at every sample, the blended filter within 1e-9 mm. The installer worked on a scratch
+- 23 December, new compensator of 16b, MATLAB R2026a: `check_robin_tools` and `check_dual_rate_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample. The installer worked on a scratch copy of the lab model
+  (all lines connected, new rule in the interface block). Open: installation, build and timing check in R2020b.
+- 23 December, tests 16a and the first design of 16b, MATLAB R2026a: `check_dual_rate_tools` passed. K_R and gamma equal those of the simulation at every sample, the blended filter within 1e-9 mm. The installer worked on a scratch
   copy of the lab model (all lines connected, 34 log columns), the blocks gave the replay within 1e-12 mm, and `main_ColumnSetup` gave the right settings for every test up to the connection to the target.
   Open: installation and build in R2020b, and the timing check.
 - **The solver on the target reads the interface outputs one sample late.** With this delay the replay reproduces the command of 14d within 4e-11 mm, without it within

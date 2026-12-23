@@ -7,7 +7,7 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %   14c: conventional coupling, hinge strength 0.1
 %   14d: conventional coupling, frame as designed
 %   16a: 14a with the event-triggered update of the Robin stiffness (K_event = 0.1)
-%   16b: 16a with the feedforward compensator switched between weight 0 and 0.5
+%   16b: 16a with the feedforward compensator, weight from the Robin stiffness (at most 0.5)
 % Tests 14a, 14b, 16a and 16b use the adaptive law of test 4 (robin_source 0, robin_override of
 % main_ColumnSetup.m: regularized affine fit of the nonlinear R-D paper). The network
 % in the estimator file is skipped: it takes 94 % of the 256 Hz period.
@@ -19,7 +19,7 @@ k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
 source = [-1 -1 0 0 -1 -1 0 0];
 strength = [0.05 0.05 1 0.1 0.1 1 1 1];
-switched = k <= 2 || k == 8;                    % the timing check runs the longest filter too
+switched = k <= 2 || k == 8;                    % the timing check runs the compensator too
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
     'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 1, 'force_sign', 1, ...
     'structural_model', 'bilinear_hinges', 'robin_enable', 1, 'robin_pretest_file', '', ...
@@ -28,7 +28,6 @@ fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
     'compensator_switched', switched, ...
     'dual_rate', 1, 'dual_rate_test', test, 'dual_rate_period', 4, ...
     'dual_rate_elements', 4, 'hinge_strength', strength(k));
-if switched, fixed.robin_estimator_file = 'sp5_flow_g1.mat'; end   % its compensator is designed for gain 1
 fixed.fem_file = fullfile(project_folder, 'saved_results', 'fem', 'fem_sp5_g1_roller.mat');
 fixed.phase_lead_file = fullfile(project_folder, 'saved_results', 'phase_lead', 'pl_sp4_codesign.mat');
 if k <= 2
@@ -43,7 +42,7 @@ else
         test, go.k0/1e6, go.mass)
     timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
     assert(timing.pass, 'The last timing check did not pass.')
-    assert(isfield(timing, 'events'), 'The timing check is older than tests 16a and 16b: install the dual-rate model again and repeat it.')
+    assert(isfield(timing, 'weight_rule'), 'The timing check is older than the weight rule of test 16b: install the dual-rate model again and repeat it.')
     fixed.dual_rate_elements = timing.elements;
     if source(k) == 0
         law = hs.robin_override;

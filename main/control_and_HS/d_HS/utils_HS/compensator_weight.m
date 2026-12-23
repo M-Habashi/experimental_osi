@@ -1,31 +1,17 @@
-function gamma = compensator_weight(K_hat, pause_enable, c, dt)
-%COMPENSATOR_WEIGHT Switched weight of the feedforward compensator (test 16b), one sample.
-% The weight goes to 0 when the stiffness estimate K_hat [N/m] exceeds c.K_off, and
-% to c.weight when K_hat is below c.K_on and at least c.dwell [s] have passed since the last
-% switch. Switching off is never delayed. gamma changes at 1/c.ramp per second.
-% It starts at 0, stays at 0 with c.enable = 0, and is held during a pause.
-% c.K_off is an experimental threshold. No uniform delay margin is established.
-% At half weight the 28 kg B model can have only 2 to 2.5 ms of critical delay.
-% The 29 kg B model has a growing R-D mode at 0.3 K0 without added delay.
-% See MTS_RTHS/trail17/softened_modes.py and the hold in Dual_rate_tests_14.md.
-% c.weight = 0.5: with weight 1, one actuator model that agrees with test 1 oscillates
-% near 100 Hz if the actuator is 2 ms slower than identified.
+function gamma = compensator_weight(K_R, pause_enable, c, dt)
+%COMPENSATOR_WEIGHT Weight of the feedforward compensator (test 16b), one sample.
+% gamma follows min(c.weight, G) with G = 1 - 1.75 (K_R/c.K0 - 0.9), at most 1/c.ramp per
+% second. K_R [N/m] is the Robin stiffness in use, so the target changes only with an update of K_R.
+% For fixed K_R, specimen stiffness and coarse step, every history of gamma in [0, G] meets the
+% small-gain condition, except four soft states (0.5 to 0.58 K0) of one model with 4 to 6 ms of
+% added delay (MTS_RTHS/trail17/weight_rule.py). A varying specimen is covered by simulation only.
+% gamma starts at 0, stays at 0 with c.enable = 0, and is held during a pause.
+% c.weight = 0.5 keeps the specimen within the displacement of test 3.
 %#codegen
-persistent g target since
-if isempty(g), g = 0; target = 0; since = inf; end
+persistent g
+if isempty(g), g = 0; end
 if c.enable > 0.5 && pause_enable == 0
-    since = since + dt;
-    if K_hat > c.K_off
-        want = 0;
-    elseif K_hat < c.K_on
-        want = c.weight;
-    else
-        want = target;
-    end
-    if want ~= target && (want == 0 || since >= c.dwell)
-        target = want;
-        since = 0;
-    end
+    target = min(c.weight, max(0, 1 - 1.75*(K_R/c.K0 - 0.9)));
     g = g + min(max(target - g, -dt/c.ramp), dt/c.ramp);
 end
 gamma = g;

@@ -15,6 +15,8 @@ assert(strcmpi(strtrim(answer), 'yes'), 'Timing check stopped.')
 load_system(model);
 ports = get_param([model '/Signal Generation/HS MR interface'], 'Ports');
 assert(ports(1) == 7 && ports(2) == 6, 'The dual-rate model is older than tests 16a and 16b: delete %s.slx and run add_hs_multirate_block.', model)
+chart = find(sfroot, '-isa', 'Stateflow.EMChart', 'Path', [model '/Signal Generation/HS MR interface']);
+assert(contains(chart.Script, 'compensator_weight(K_R'), 'The dual-rate model is older than the weight rule of test 16b: delete %s.slx and run add_hs_multirate_block.', model)
 period = [1 hs.dual_rate_period 8]/2048;
 limit = [0.70 0.70 0.85];
 name = {'base rate', 'solver', 'estimator'};
@@ -55,7 +57,7 @@ end
 r = timingVerdict(largest, period, limit, name, struct('stopped', stopped, 'trip', trip, ...
     'long_solves', long_solves, 'seconds', seconds, 'duration', duration));
 r.elements = hs.dual_rate_elements;
-r.events = true;                              % the timed model has the blocks of tests 16a and 16b (checked above)
+r.weight_rule = true;                         % the timed model has the weight rule of test 16b (checked above)
 r.datenum = now;
 r.TETInfo = info;
 folder = fullfile(project_folder, 'saved_results', 'dual_rate');

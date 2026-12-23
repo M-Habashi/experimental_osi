@@ -23,11 +23,11 @@ script([sys '/HS MR interface'], '', {
     '% WARNING - SAFETY CRITICAL: this block sends live HS command displacement.'
     'persistent state'
     'if isempty(state), state = zeros(14, 1); end'
-    '[K_R, K_hat] = robin_adaptive_stiffness(fm, dm_m, 9.80665*am_g, m_hat, pause_enable, hs_robin);'
+    'K_R = robin_adaptive_stiffness(fm, dm_m, 9.80665*am_g, m_hat, pause_enable, hs_robin);'
     'if hs_robin.adapt_K, k_ext = K_R; end'
     '[dd, fm_sum, n, state] = hs_multirate_interface(fm, pause_enable, pub, hs_mr, state, dm_m, k_ext, hs_robin);'
     'tripped = state(7);'
-    'gamma = compensator_weight(K_hat, max(pause_enable, tripped), hs_comp, hs_mr.dt);'
+    'gamma = compensator_weight(K_R, max(pause_enable, tripped), hs_comp, hs_mr.dt);'
     'steps = [pub(numel(pub)-1), pub(numel(pub)), gamma];'
     'end'});
 add_block(mfb, [sys '/HS MR solve'], 'Position', [x+470 y x+640 y+70]);

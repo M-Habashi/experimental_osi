@@ -16,7 +16,7 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
   ranges    applied Robin stiffness, posterior mean and 5 to 95 % quantiles of the tangent stiffness while the specimen moves [k0 of SP5],
             and whether each quantity stayed in the range of the common Lyapunov function (CERTIFIED)
   Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b: event-triggered update)
-  compensator    16b: switches of its weight and the share of the motion with a weight above 0; the replayed weight must equal the log
+  compensator    16b: range of its weight during the motion and the number of changes of its target; the replayed weight must equal the log
   --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a and 16a: test 4, 14d: test 3). Both records start at the start of
             the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
@@ -121,19 +121,15 @@ def adaptive_stiffness(fm, um, am, m_hat, pause, p):
     return out.T
 
 
-def compensator_weight(K_hat, stop, c):
-    """weight of the feedforward compensator after every sample and its number of switches (compensator_weight.m)"""
-    g, target, since, switches, out = 0., 0., np.inf, 0, np.zeros(len(K_hat))
-    d = 1 / (FS * c['ramp'][0])
-    for k, K in enumerate(K_hat):
+def compensator_weight(K_R, stop, c):
+    """weight of the feedforward compensator after every sample and the number of changes of its target (compensator_weight.m)"""
+    target = np.clip(1 - 1.75 * (K_R / c['K0'][0] - .9), 0, c['weight'][0])
+    g, d, out = 0., 1 / (FS * c['ramp'][0]), np.zeros(len(K_R))
+    for k, t in enumerate(target):
         if not stop[k]:
-            since += 1 / FS
-            want = 0. if K > c['K_off'][0] else c['weight'][0] if K < c['K_on'][0] else target
-            if want != target and (want == 0. or since >= c['dwell'][0]):
-                target, since, switches = want, 0., switches + 1
-            g += min(max(target - g, -d), d)
+            g += min(max(t - g, -d), d)
         out[k] = g
-    return out, switches
+    return out, int(np.count_nonzero(np.diff(target)))
 
 
 def read(path):
@@ -154,9 +150,9 @@ def read(path):
                 p['K_event'] = np.asarray(r['hs_robin']['K_event']).ravel()
             d['law'], d['K_hat'] = adaptive_stiffness(d['fm'], 1e-3 * d['dm'], 9.80665 * col(r['am'])[:, 0], col(r['m_hat'])[:, 0], d['dd_pause_enable_log'], p)
         if num('compensator_switched', 0.) and num('command_gain', 1.):
-            c = {k: np.asarray(r['hs_comp'][k]).ravel() for k in ('K_on', 'K_off', 'weight', 'dwell', 'ramp')}
+            c = {k: np.asarray(r['hs_comp'][k]).ravel() for k in ('K0', 'weight', 'ramp')}
             stop = (d['dd_pause_enable_log'] != 0) | (d['log'][:, 9] != 0)
-            d['gamma'], d['switches'] = compensator_weight(d['K_hat'], stop, c)
+            d['gamma'], d['changes'] = compensator_weight(d['law'], stop, c)
             d['ff'] = np.asarray(r['hs_ff']) if r['hs_ff'].shape[0] == 2 else np.asarray(r['hs_ff']).T
         if 'dual_rate_test' in r['hs']:
             d['test'] = ''.join(chr(c) for c in np.asarray(r['hs']['dual_rate_test']).ravel())
@@ -265,7 +261,7 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
         r['Robin updates'] = dict(applied=int(np.count_nonzero(np.diff(d['law'][active]))), estimates=int(np.count_nonzero(np.diff(d['K_hat'][active]))))
     if 'gamma' in d:
         off = float(np.abs(d['steps'][:, 2] - d['gamma'])[active].max())
-        r['compensator'] = dict(switches=d['switches'], share_on=float((d['gamma'][w] > 0).mean()), weight_minus_log=off)
+        r['compensator'] = dict(changes=d['changes'], weight=[float(d['gamma'][w].min()), float(d['gamma'][w].max())], weight_minus_log=off)
         r['replay agrees'] &= off < 1e-9
     # error of u_N in and after the extended coarse steps
     fine = replay(d, period=1)[0]
@@ -322,7 +318,7 @@ def selftest():
     d['log'][:, 2:6] = np.array([5., 4., 6., 4.5])
     d['log'][:, 7] = 1.
     law = dict(K_cal=8121605.67, K_min=0., K_max=8676929.14, M0=29.3, M_phys=[19.05, 39.56], eps_u=1e-8, T_K=.5, update_n=41., K_event=.1)
-    comp, ff = dict(K_on=6.3e6, K_off=7.4e6, weight=.5, dwell=1., ramp=.1), np.array([[.3, .2, 0.], [1., -.6, .1]])
+    comp, ff = dict(K0=5e6, weight=.5, ramp=.1), np.array([[.3, .2, 0.], [1., -.6, .1]])
     d['law'], d['K_hat'] = adaptive_stiffness(d['fm'], 1e-3 * um, 0 * um, 0 * um, d['dd_pause_enable_log'], {k: np.atleast_1d(v) for k, v in law.items()})
     un, start, s, pub, _ = replay(d)
     assert pub[:, 0].max() > 1, 'no extended solve in the self-test'
@@ -344,12 +340,12 @@ def selftest():
         good, single = write('good', pub), write('single', pub, 0.)
         bad = pub.copy()
         bad[20000:20004, 0] = 3
-        gamma, n_switch = compensator_weight(d['K_hat'], d['dd_pause_enable_log'] != 0, {k: [v] for k, v in comp.items()})
-        assert n_switch > 0, 'no switch in the self-test'
+        gamma, changes = compensator_weight(d['law'], d['dd_pause_enable_log'] != 0, {k: [v] for k, v in comp.items()})
+        assert changes > 0, 'constant weight in the self-test'
         c = analyse(write('comp', pub, gamma=gamma))
         a, b = analyse(good, single=single, repeat=(single, single)), analyse(write('bad', bad))
     assert a['replay agrees'] and a['events']['extended_solves'] == a['events']['replay']['extended_solves'], a['events']
-    assert c['replay agrees'] and c['compensator']['switches'] == n_switch and c['Robin updates']['applied'] < c['Robin updates']['estimates'], c
+    assert c['replay agrees'] and c['compensator']['changes'] == changes and c['Robin updates']['applied'] < c['Robin updates']['estimates'], c
     assert not b['replay agrees'] and b['events']['largest_coarse_step_samples'] == 12, b['events']
     assert a['difference between the repeated tests']['original time axis [%]'] < 1e-9
     assert abs(a['ranges [k0 of SP5]']['robin'][0] - 5.5 / K_SP5) < .1 and not a['in the range of the common Lyapunov function']['elastic_frame']

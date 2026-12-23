@@ -97,7 +97,7 @@ hs = struct( ...
     'delay_cmd_ms', 0, ...         % added delay on the actuator command
     'delay_ref_ms', 0, ...         % added delay on the reference; one of the two only
     'delay_max_ms', [4 20], ...    % largest admitted [command, reference] delay (SP5, gain 2)
-    'feedforward', false, ...      % feedforward compensator (test 11 only)
+    'feedforward', false, ...      % feedforward compensator (test 16b only, set by dual_rate_settings)
     'osi_gain_initial', 1.0, ...
     'osi_gain_min', 0.1, ...
     'target_outer_ncf', 0.4, ... % SOL_OSI regulated NCF target.
@@ -278,16 +278,14 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
     'robin_estimator', hs.robin_estimator_file));
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
-% Test 16b: weight of the compensator 0 or 0.5, see compensator_weight.m.
+% Test 16b: weight of the compensator from the Robin stiffness, see compensator_weight.m.
 hs_comp = struct('enable', double(hs.dual_rate && hs.compensator_switched), ...
-    'K_on', 0.9e6*robin_est.K0, 'K_off', 1.1e6*robin_est.K0, 'weight', 0.5, 'dwell', 1, 'ramp', 0.1);
+    'K0', 1e6*robin_est.K0, 'weight', 0.5, 'ramp', 0.1);
 if hs.feedforward
-    assert((hs.robin_source > 0 || hs_comp.enable) && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
-        ['The compensator runs with an estimated Robin stiffness and no added delay only: ' ...
-        'with conventional coupling (former test 12) it can oscillate.'])
-    % Static gain 1 (1.0009 as designed), which the small-gain condition of test 11 assumes.
-    hs_ff_num = robin_est.ff_num*sum(robin_est.ff_den)/sum(robin_est.ff_num);
-    hs_ff_den = robin_est.ff_den;
+    assert(hs_comp.enable && hs.command_gain <= 1 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
+        ['The compensator runs in dual-rate test 16b and its timing check only. ' ...
+        'Tests 11 and 12 used an earlier compensator and are withdrawn.'])
+    [hs_ff_num, hs_ff_den] = derivative_compensator(dt);
 end
 robin_est = rmfield(robin_est, {'ff_num', 'ff_den'});
 robin_est.network = double(~hs.dual_rate || hs.robin_source >= 3); % 3.7 of 3.9 ms on the target
@@ -349,9 +347,6 @@ if hs.robin_source ~= 0
     hs_robin.external_K = hs.robin_source > 0;
     hs_robin.adapt_K = false;
     K_R_range = [0 1.5];
-    % With the compensator, the small-gain condition needs this narrower range (SP5 type, gain 2,
-    % tangent stiffness from 0.196 to 1.122 K0: MTS_RTHS/trail16/test11.py).
-    if hs.feedforward, K_R_range = [0.15 0.9]; end
     hs_robin.K_min = K_R_range(1)*1e6*robin_est.K0;
     hs_robin.K_max = K_R_range(2)*1e6*robin_est.K0;
     [hs_robin.eta_M, hs_robin.eta_C] = deal(0);
