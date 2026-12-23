@@ -1,2 +1,2 @@
 main/saved_results/tests/important/*.mat filter=lfs diff=lfs merge=lfs -text
-main/saved_results/tests/20261222/20261222_1825_sp5_test14d_dual_rate.mat filter=lfs diff=lfs merge=lfs -text
+main/saved_results/tests/202612*/*.mat filter=lfs diff=lfs merge=lfs -text

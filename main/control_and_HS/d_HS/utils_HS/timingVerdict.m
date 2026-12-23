@@ -1,7 +1,9 @@
 function r = timingVerdict(largest, period, limit, name, run)
 %TIMINGVERDICT PASS or FAIL of dual_rate_timing_check from the measured values.
 % largest: largest execution time per rate [s] (0: not reported); run: stopped
-% (error text), trip (guard code), long_solves, seconds logged, duration asked.
+% (error text), trip (guard code), coarse_step (logged, in solver periods; an extended
+% solve has more than one), seconds logged, duration asked.
+run.long_solves = nnz(diff([0; run.coarse_step(:) > 1]) > 0);
 rate_ok = largest > 0 & largest <= limit.*period;
 word = {'FAIL', 'PASS'};
 for k = 1:numel(period)

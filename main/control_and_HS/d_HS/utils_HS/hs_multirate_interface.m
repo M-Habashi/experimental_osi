@@ -15,11 +15,13 @@ function [dd, fm_sum, n, state] = hs_multirate_interface(fm, pause_enable, pub, 
 %   Robin-Dirichlet coupling, stiffness only, implicit: the interface force is
 %   fm + K_R*(u_N - dm_m) with u_N of this sample; K_R is k_ext clamped to
 %   [prm.K_min, prm.K_max], held on NaN and active from the next sample, as in
-%   step_HS_robin. K_R stays 0 (conventional coupling) without prm.external_K.
+%   step_HS_robin. With prm.adapt_K, k_ext is the output of
+%   robin_adaptive_stiffness. K_R stays 0 (conventional coupling) without both.
 %   Guard of hybrid_simulation_robin_runtime with the same settings and codes:
 %   1 gap, 2 oscillation, 3 no valid external stiffness for 1 s; then the
 %   failures of hs_multirate_solve: 4 stiffness above the admitted value, 5 active
-%   set not converged, 6 coarse step too long. The first condition latches and
+%   set not converged, 6 coarse step too long; and 7 measured force or displacement not a
+%   finite number (also during a pause). The first condition latches and
 %   holds dd for the rest of the run; in the same sample the lowest code wins.
 % state = [fm_sum; n; dd; base samples since start; counting; K_R; trip;
 %          high-pass filter (4); mean squares (2); samples without k_ext],
@@ -27,7 +29,7 @@ function [dd, fm_sum, n, state] = hs_multirate_interface(fm, pause_enable, pub, 
 %#codegen
 nf = numel(mr.cf);                          % from a size, so it is a constant for code generation
 if nargin > 5
-    state = guard(state, dm_m, pause_enable, pub(3*nf+3), k_ext, prm, mr.dt);
+    state = guard(state, fm, dm_m, pause_enable, pub(3*nf+3), k_ext, prm, mr.dt);
 else
     dm_m = 0;
 end
@@ -44,7 +46,7 @@ if state(5) ~= 0 && pub(3*nf+3) > 0 && state(7) == 0
     end
     state(1) = state(1) + fm + mr.force_sign*K_R*(state(3)/1000 - dm_m);
 end
-if nargin > 5 && pause_enable == 0 && prm.external_K && ~isnan(k_ext)
+if nargin > 5 && pause_enable == 0 && (prm.external_K || prm.adapt_K) && ~isnan(k_ext)
     state(6) = min(max(k_ext, prm.K_min), prm.K_max);
 end
 if solver_sample
@@ -55,8 +57,12 @@ n = state(2);
 dd = state(3);
 end
 
-function state = guard(state, dm_m, pause_enable, ok, k_ext, prm, dt)
+function state = guard(state, fm, dm_m, pause_enable, ok, k_ext, prm, dt)
 % Same filter, order of the checks and counters as hybrid_simulation_robin_runtime.
+if ~isfinite(fm + dm_m)
+    if state(7) == 0, state(7) = 7; end
+    return
+end
 dm = 1000*dm_m;
 if state(4) == 0, state(8:9) = dm; end
 w = tan(pi*6*dt);

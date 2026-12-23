@@ -44,7 +44,7 @@ projectFolder = fileparts(mfilename('fullpath'));
 
 disp('===============================================================')
 disp('                         Column Setup                          ')
-disp('                        Simulation To.ol                        ')
+disp('                        Simulation Tool                        ')
 disp('===============================================================')
 
 %% Test Inputs
@@ -53,7 +53,7 @@ testname = test_type;
 
 %% Hybrid Simulation Parameters
 % SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
-% Tests 14a to 14d: answer their name at the prompt below; nothing is edited here.
+% Tests 14a to 14d, 15, 16a, 16b, 17a and 17c: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -97,7 +97,7 @@ hs = struct( ...
     'delay_cmd_ms', 0, ...         % added delay on the actuator command
     'delay_ref_ms', 0, ...         % added delay on the reference; one of the two only
     'delay_max_ms', [4 20], ...    % largest admitted [command, reference] delay (SP5, gain 2)
-    'feedforward', false, ...      % feedforward compensator (test 11 only)
+    'feedforward', false, ...      % feedforward compensator (tests 16b and 17c, set by dual_rate_settings)
     'osi_gain_initial', 1.0, ...
     'osi_gain_min', 0.1, ...
     'target_outer_ncf', 0.4, ... % SOL_OSI regulated NCF target.
@@ -112,12 +112,22 @@ hs.sol_osi_override = struct( ...
 
 
 % Dual-rate tests (docs/procedure/Dual_rate_tests_14.md). A name replaces the
-% settings above by the simulated ones of that test. Enter keeps them.
+% settings above by the simulated ones of that test. Enter keeps them (test 10). 15 keeps
+% them too and names the record: white noise, signal_selector 3.
 hs.dual_rate = 0;
 dual_rate_test = strtrim(input( ...
-    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d): ', 's'));
-if ~isempty(dual_rate_test)
+    'Test (Enter = settings above, 15, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b, 17a, 17c): ', 's'));
+if strcmp(dual_rate_test, '15')
+    test_type = 'sp5_test15_id_g1';
+    testname = test_type;
+elseif ~isempty(dual_rate_test)
     hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
+    before = struct('t14b', '14a (within 5 % of test 4)', 't14c', '14a (within 5 % of test 4)', 't16a', '14a (within 5 % of test 4)', ...
+        't17a', '14b and 16a', 't16b', '16a', 't17c', '17a and 16b');
+    if isfield(before, ['t' dual_rate_test])
+        assert(strcmp(strtrim(input(sprintf(['Were the results of %s checked and valid, and are the MTS limits of ' ...
+            'Dual_rate_tests_14.md, section 3, set? Type YES: '], before.(['t' dual_rate_test])), 's')), 'YES'), 'Not confirmed: test %s is not set up.', dual_rate_test)
+    end
     test_type = ['sp5_test' dual_rate_test '_dual_rate'];
     testname = test_type;
 end
@@ -208,7 +218,7 @@ disp(file_name)
 
 %% Test Signal Parameters
 
-% Select the active test signal manually in Simulink.
+% signal_selector is set below, before the model is opened. Other values: change it in Simulink.
 tend = inf;
 
 [hs.fem, hs.fem_file, hs.fem_name] = loadFemDefinition( ...
@@ -278,13 +288,14 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
     'robin_estimator', hs.robin_estimator_file));
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
+% Tests 16b and 17c: compensation gain from the Robin stiffness, see compensator_weight.m.
+hs_comp = struct('enable', double(hs.dual_rate && hs.compensator_switched), ...
+    'K0', 1e6*robin_est.K0, 'weight', 0.5, 'ramp', 0.1);
 if hs.feedforward
-    assert(hs.robin_source > 0 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
-        ['The compensator runs with an estimated Robin stiffness and no added delay only: ' ...
-        'with conventional coupling (former test 12) it can oscillate.'])
-    % Static gain 1 (1.0009 as designed), which the small-gain condition of test 11 assumes.
-    hs_ff_num = robin_est.ff_num*sum(robin_est.ff_den)/sum(robin_est.ff_num);
-    hs_ff_den = robin_est.ff_den;
+    assert(hs_comp.enable && hs.command_gain <= 1 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
+        ['The compensator runs in dual-rate tests 16b and 17c and the timing check only. ' ...
+        'Tests 11 and 12 used an earlier compensator and are withdrawn.'])
+    [hs_ff_num, hs_ff_den] = derivative_compensator(dt);
 end
 robin_est = rmfield(robin_est, {'ff_num', 'ff_den'});
 robin_est.network = double(~hs.dual_rate || hs.robin_source >= 3); % 3.7 of 3.9 ms on the target
@@ -346,9 +357,6 @@ if hs.robin_source ~= 0
     hs_robin.external_K = hs.robin_source > 0;
     hs_robin.adapt_K = false;
     K_R_range = [0 1.5];
-    % With the compensator, the small-gain condition needs this narrower range (SP5 type, gain 2,
-    % tangent stiffness from 0.196 to 1.122 K0: MTS_RTHS/trail16/test11.py).
-    if hs.feedforward, K_R_range = [0.15 0.9]; end
     hs_robin.K_min = K_R_range(1)*1e6*robin_est.K0;
     hs_robin.K_max = K_R_range(2)*1e6*robin_est.K0;
     [hs_robin.eta_M, hs_robin.eta_C] = deal(0);
@@ -431,6 +439,9 @@ tg = connect_speedgoat_target;
 fileLogRunCountBefore = height(list(tg.FileLog));
 load_system(model);
 set_param([model '/columnSetup/Constant'], 'Value', num2str(hs.command_gain));
+signal_selector = 7 - 4*strcmp(dual_rate_test, '15');   % 7: hybrid simulation, 3: white noise of the identification
+set_param([model '/Signal Generation/signal_selector'], 'Value', num2str(signal_selector));
+fprintf('  signal_selector set to %d: confirm it in Simulink\n', signal_selector)
 osi_gain_enable_parameter = Simulink.Parameter(0);
 osi_gain_enable_parameter.CoderInfo.StorageClass = 'ExportedGlobal';
 assignin(get_param(model, 'ModelWorkspace'), ...
@@ -517,8 +528,9 @@ if size(Results{1}, 2) >= 31
 end
 dual_rate_log = [];
 if size(Results{1}, 2) >= 33
-    % coarse step [solver periods] and active-set iterations of the last solve
-    dual_rate_log = Results{1}(:,32:33);
+    % coarse step [solver periods] and active-set iterations of the last solve,
+    % compensator weight (models installed since 23 December)
+    dual_rate_log = Results{1}(:,32:min(end, 34));
 end
 
 units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
@@ -531,7 +543,8 @@ units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
     'b_fast', 'dimensionless', 'trip_reason', 'code', ...
     'valid', 'logical', 'decision', 'code', ...
     'g_armed', 'logical', 'u_osi', 'mm', ...
-    'robin_log', 'kN/mm (1:6), flag (7:8), N/m (9), flag (10)');
+    'robin_log', 'kN/mm (1:6), flag (7:8), N/m (9), flag (10)', ...
+    'dual_rate_log', 'solver periods (1), iterations (2), dimensionless (3)');
 
 result = struct('t', t, 'dd', dd, 'dc', dc, 'dm', dm, ...
     'fm', fm, 'am', am, 'fs', fs, 'dt', dt, ...
@@ -555,6 +568,8 @@ if exist('hs_robin', 'var')
     % Robin operator of the run: replay_hs_robin reconstructs u_I^N and K_R.
     result.hs_robin = hs_robin;
     result.hs_robin_enable = hs_robin_enable;
+    result.hs_comp = hs_comp;
+    result.hs_ff = [hs_ff_num; hs_ff_den];
 end
 if exist('robin_ns', 'var')
     % Pretest nominal state and design of the Robin operator.
