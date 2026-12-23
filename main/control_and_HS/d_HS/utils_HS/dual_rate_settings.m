@@ -6,24 +6,29 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %   14b: adaptive Robin-Dirichlet, hinge strength 0.1 (hinges yield, longer solves)
 %   14c: conventional coupling, hinge strength 0.1
 %   14d: conventional coupling, frame as designed
-% Tests 14a and 14b use the adaptive law of test 4 (robin_source 0, robin_override of
+%   16a: 14a with the event-triggered update of the Robin stiffness (K_event = 0.1)
+%   16b: 16a with the feedforward compensator switched between weight 0 and 0.5
+% Tests 14a, 14b, 16a and 16b use the adaptive law of test 4 (robin_source 0, robin_override of
 % main_ColumnSetup.m: regularized affine fit of the nonlinear R-D paper). The network
 % in the estimator file is skipped: it takes 94 % of the 256 Hz period.
 % Every field that affects the loop is overwritten, so only the simulated
-% combinations can run. Tests 14a to 14d need the files of today written by
+% combinations can run. All tests need the files of today written by
 % dual_rate_go and dual_rate_timing_check, and use the mesh that passed.
-names = {'timing', 'timing1', '14a', '14b', '14c', '14d'};
+names = {'timing', 'timing1', '14a', '14b', '14c', '14d', '16a', '16b'};
 k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
-source = [-1 -1 0 0 -1 -1];
-strength = [0.05 0.05 1 0.1 0.1 1];
+source = [-1 -1 0 0 -1 -1 0 0];
+strength = [0.05 0.05 1 0.1 0.1 1 1 1];
+switched = k <= 2 || k == 8;                    % the timing check runs the longest filter too
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
     'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 1, 'force_sign', 1, ...
     'structural_model', 'bilinear_hinges', 'robin_enable', 1, 'robin_pretest_file', '', ...
     'robin_source', source(k), 'robin_estimator_file', 'sp5_g2.mat', 'guard_mm', 2.5, ...
-    'osc_mm', 0.12, 'delay_cmd_ms', 0, 'delay_ref_ms', 0, 'feedforward', false, ...
+    'osc_mm', 0.12, 'delay_cmd_ms', 0, 'delay_ref_ms', 0, 'feedforward', switched, ...
+    'compensator_switched', switched, ...
     'dual_rate', 1, 'dual_rate_test', test, 'dual_rate_period', 4, ...
     'dual_rate_elements', 4, 'hinge_strength', strength(k));
+if switched, fixed.robin_estimator_file = 'sp5_flow_g1.mat'; end   % its compensator is designed for gain 1
 fixed.fem_file = fullfile(project_folder, 'saved_results', 'fem', 'fem_sp5_g1_roller.mat');
 fixed.phase_lead_file = fullfile(project_folder, 'saved_results', 'phase_lead', 'pl_sp4_codesign.mat');
 if k <= 2
@@ -38,13 +43,14 @@ else
         test, go.k0/1e6, go.mass)
     timing = readToday(fullfile(folder, 'timing.mat'), 'the timing check');
     assert(timing.pass, 'The last timing check did not pass.')
-    assert(isfield(timing, 'adaptive_law'), 'The timing check is older than the adaptive law: install the dual-rate model again and repeat it.')
+    assert(isfield(timing, 'events'), 'The timing check is older than tests 16a and 16b: install the dual-rate model again and repeat it.')
     fixed.dual_rate_elements = timing.elements;
     if source(k) == 0
         law = hs.robin_override;
         assert(abs(law.K_cal - 8121605.67) < 1 && abs(law.K_max - 8676929.14) < 1 && law.K_min == 0 ...
             && law.adapt_K && ~law.adapt_M && law.eta_M == 0 && law.eta_C == 0 && law.eta_K == 1, ...
             'robin_override is not the adaptive law of test 4, which was simulated.')
+        fixed.robin_override = setfield(law, 'K_event', 0.1*(k >= 7)); %#ok<SFLD>
     end
 end
 for f = fieldnames(fixed)', hs.(f{1}) = fixed.(f{1}); end

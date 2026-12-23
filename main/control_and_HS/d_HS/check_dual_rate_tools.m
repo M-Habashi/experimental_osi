@@ -1,4 +1,4 @@
-%% CHECK THE DUAL-RATE TOOLS (tests 14a to 14d)
+%% CHECK THE DUAL-RATE TOOLS (tests 14a to 14d, 16a, 16b)
 % Run once after updating the branch (R2020b or later), after
 % check_robin_tools.m. No target and no Simulink model are needed.
 % 1) hs_multirate_interface and hs_multirate_solve against the implementation
@@ -7,6 +7,8 @@
 %    single-rate R-D block, pause, and every stop condition (codes 1 to 6).
 %    Adaptive law of tests 14a and 14b: the same K_R as the single-rate R-D block at
 %    every sample, and a dual-rate u_N close to the single-rate one.
+%    Tests 16a and 16b: K_R and the compensator weight of the simulation at every
+%    sample, and the blended filter against filter().
 % 3) The settings refuse unknown tests and tests without go or timing files; the
 %    go decision and the timing verdict give the expected results.
 clear
@@ -52,6 +54,30 @@ fprintf('adaptive law: K_R %.2f to %.2f kN/mm, difference to the single-rate blo
     min(K_1)/1e6, max(K_1)/1e6, max(abs(K_4 - K_1)), 100*norm(u_4 - u_1)/norm(u_1))
 assert(max(abs(K_4 - K_1)) < 1e-3 && min(K_1) < 0.9*max(K_1) && norm(u_4 - u_1) < 0.03*norm(u_1))
 
+%% Tests 16a and 16b against the simulation (MTS_RTHS/trail17/event_tests_gain1.py)
+ev = load(fullfile(project_root, 'saved_results', 'dual_rate_reference', 'events_16b.mat'));
+law.K_event = 0.1;
+comp = struct('enable', 1, 'K_on', ev.K_on, 'K_off', ev.K_off, 'weight', 0.5, 'dwell', 1, 'ramp', 0.1);
+est = load(fullfile(project_root, 'saved_results', 'robin_estimator', 'sp5_flow_g1.mat'));
+num = est.ff_num*sum(est.ff_den)/sum(est.ff_num);
+n = numel(ev.fm); K_1 = zeros(n, 1); g_1 = K_1; y_1 = K_1; y_0 = K_1;
+clear robin_adaptive_stiffness compensator_weight feedforward_blend
+for k = 1:n
+    [K_1(k), K_hat] = robin_adaptive_stiffness(ev.fm(k), ev.um(k)/1000, ev.am(k), NaN, 0, law);
+    g_1(k) = compensator_weight(K_hat, 0, comp, 1/2048);
+    y_1(k) = feedforward_blend(ev.un(k), g_1(k), num, est.ff_den);
+end
+clear compensator_weight feedforward_blend
+off = comp; off.enable = 0;
+for k = 1:n, y_0(k) = feedforward_blend(ev.un(k), compensator_weight(0, 0, off, 1/2048), num, est.ff_den); end
+clear robin_adaptive_stiffness compensator_weight feedforward_blend
+y = ev.un + g_1.*(filter(num, est.ff_den, ev.un) - ev.un);
+updates = nnz(diff(K_1));
+fprintf('tests 16a, 16b: %d updates of K_R, difference to the simulation %.1e N/m, weight %.1e, filter %.1e mm\n', ...
+    updates, max(abs(K_1 - ev.K_R)), max(abs(g_1 - ev.gamma)), max(abs(y_1 - y)))
+assert(max(abs(K_1 - ev.K_R)) < 1e-3 && max(abs(g_1 - ev.gamma)) < 1e-9 && max(abs(y_1 - y)) < 1e-6)
+assert(updates > 2 && max(g_1) == 0.5 && g_1(end) == 0 && isequal(y_0, ev.un), 'The reference must contain updates and a switch on and off, and a weight of 0 must pass the command.')
+
 %% 3) Settings, go decision and timing verdict
 folder = tempname;
 mkdir(folder);
@@ -61,7 +87,7 @@ assert(s.command_gain == 0 && isinf(s.guard_mm) && s.dual_rate_elements == 4)
 refused = @(test) isRefused(@() dual_rate_settings(hs, test, folder));
 assert(refused('14e') && refused('14a'), 'An unknown test, or a test without a go decision, must be refused.')
 r = dual_rate_go(7.5, 28, folder);
-assert(isequal(r.tests, {'14a', '14b', '14c', '14d'}) && refused('14a'), 'A test without a timing check must be refused.')
+assert(isequal(r.tests, {'14a', '14b', '14c', '14d', '16a', '16b'}) && refused('14a'), 'A test without a timing check must be refused.')
 period = [1 4 8]/2048;
 run = struct('stopped', '', 'trip', 0, 'long_solves', 9, 'seconds', 130, 'duration', 130);
 name = {'base rate', 'solver', 'estimator'};
@@ -69,13 +95,19 @@ r = timingVerdict(0.6*period, period, [0.7 0.7 0.85], name, run);
 assert(r.pass)
 [r.elements, r.datenum] = deal(1, now);
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
-assert(refused('14a') && refused('14d'), 'A timing check of the model without the adaptive law must be refused.')
-r.adaptive_law = true;
+assert(refused('14a') && refused('14d'), 'A timing check of a model without tests 16a and 16b must be refused.')
+r.events = true;
 save(fullfile(folder, 'saved_results', 'dual_rate', 'timing.mat'), 'r')
 s = dual_rate_settings(hs, '14b', folder);
 assert(s.dual_rate_elements == 1 && s.robin_source == 0 && s.command_gain == 1 && s.guard_mm == 2.5)
 s = dual_rate_settings(hs, '14d', folder);
 assert(s.robin_source == -1 && s.command_gain == 1 && s.hinge_strength == 1)
+s = dual_rate_settings(hs, '14a', folder);
+assert(s.robin_override.K_event == 0 && ~s.compensator_switched)
+s = dual_rate_settings(hs, '16a', folder);
+assert(s.robin_override.K_event == 0.1 && ~s.feedforward && s.robin_source == 0 && s.intensity_factor == 0.25)
+s = dual_rate_settings(hs, '16b', folder);
+assert(s.robin_override.K_event == 0.1 && s.feedforward && s.compensator_switched && s.intensity_factor == 0.25)
 % Runs that must fail (output suppressed, so that no FAIL is printed here)
 bad = {struct('stopped', 'Overload'), struct('trip', 5), struct('long_solves', 0), struct('seconds', 60)};
 for k = 1:numel(bad)

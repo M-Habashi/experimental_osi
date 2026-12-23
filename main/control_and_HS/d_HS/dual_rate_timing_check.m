@@ -14,7 +14,7 @@ answer = input('Is the HYDRAULIC SUPPLY OFF, and will it stay off until the mode
 assert(strcmpi(strtrim(answer), 'yes'), 'Timing check stopped.')
 load_system(model);
 ports = get_param([model '/Signal Generation/HS MR interface'], 'Ports');
-assert(ports(1) == 7, 'The dual-rate model is older than the adaptive law: delete %s.slx and run add_hs_multirate_block.', model)
+assert(ports(1) == 7 && ports(2) == 6, 'The dual-rate model is older than tests 16a and 16b: delete %s.slx and run add_hs_multirate_block.', model)
 period = [1 hs.dual_rate_period 8]/2048;
 limit = [0.70 0.70 0.85];
 name = {'base rate', 'solver', 'estimator'};
@@ -47,7 +47,7 @@ if strcmpi(char(tg.status), 'running'), stop(tg), end
 data = readLog(tg, before);
 trip = 0; long_solves = 0; seconds = 0;
 if ~isempty(data)
-    assert(size(data, 2) >= 33, 'The log has %d columns, expected 33 (dual-rate model).', size(data, 2))
+    assert(size(data, 2) >= 34, 'The log has %d columns, expected 34 (dual-rate model).', size(data, 2))
     trip = max(data(:, 31));
     long_solves = nnz(diff(data(:, 32)) > 0);
     seconds = size(data, 1)/2048;
@@ -55,7 +55,7 @@ end
 r = timingVerdict(largest, period, limit, name, struct('stopped', stopped, 'trip', trip, ...
     'long_solves', long_solves, 'seconds', seconds, 'duration', duration));
 r.elements = hs.dual_rate_elements;
-r.adaptive_law = true;                          % the timed model has the adaptive law (checked above)
+r.events = true;                              % the timed model has the blocks of tests 16a and 16b (checked above)
 r.datenum = now;
 r.TETInfo = info;
 folder = fullfile(project_folder, 'saved_results', 'dual_rate');

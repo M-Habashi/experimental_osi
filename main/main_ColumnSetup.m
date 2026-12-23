@@ -53,7 +53,7 @@ testname = test_type;
 
 %% Hybrid Simulation Parameters
 % SP5 test 10 (repeat of test 3): conventional RTHS, El Centro x 0.25, gain 1.
-% Tests 14a to 14d: answer their name at the prompt below; nothing is edited here.
+% Tests 14a to 14d, 16a and 16b: answer their name at the prompt below; nothing is edited here.
 % Settings of the other tests: docs/procedure/SP5_tests_20261222.md, section 4.
 hs = struct( ...
     'fem_file', fullfile(projectFolder, 'saved_results', ...
@@ -115,7 +115,7 @@ hs.sol_osi_override = struct( ...
 % settings above by the simulated ones of that test. Enter keeps them.
 hs.dual_rate = 0;
 dual_rate_test = strtrim(input( ...
-    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d): ', 's'));
+    'Dual-rate test (Enter = none, timing, timing1, 14a, 14b, 14c, 14d, 16a, 16b): ', 's'));
 if ~isempty(dual_rate_test)
     hs = dual_rate_settings(hs, dual_rate_test, projectFolder);
     test_type = ['sp5_test' dual_rate_test '_dual_rate'];
@@ -278,8 +278,11 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
     'robin_estimator', hs.robin_estimator_file));
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
+% Test 16b: weight of the compensator 0 or 0.5, see compensator_weight.m.
+hs_comp = struct('enable', double(hs.dual_rate && hs.compensator_switched), ...
+    'K_on', 0.9e6*robin_est.K0, 'K_off', 1.1e6*robin_est.K0, 'weight', 0.5, 'dwell', 1, 'ramp', 0.1);
 if hs.feedforward
-    assert(hs.robin_source > 0 && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
+    assert((hs.robin_source > 0 || hs_comp.enable) && hs.delay_cmd_ms == 0 && hs.delay_ref_ms == 0, ...
         ['The compensator runs with an estimated Robin stiffness and no added delay only: ' ...
         'with conventional coupling (former test 12) it can oscillate.'])
     % Static gain 1 (1.0009 as designed), which the small-gain condition of test 11 assumes.
@@ -517,8 +520,9 @@ if size(Results{1}, 2) >= 31
 end
 dual_rate_log = [];
 if size(Results{1}, 2) >= 33
-    % coarse step [solver periods] and active-set iterations of the last solve
-    dual_rate_log = Results{1}(:,32:33);
+    % coarse step [solver periods] and active-set iterations of the last solve,
+    % compensator weight (models with tests 16a and 16b)
+    dual_rate_log = Results{1}(:,32:min(end, 34));
 end
 
 units = struct('t', 's', 'dt', 's', 'fs', 'Hz', ...
@@ -555,6 +559,8 @@ if exist('hs_robin', 'var')
     % Robin operator of the run: replay_hs_robin reconstructs u_I^N and K_R.
     result.hs_robin = hs_robin;
     result.hs_robin_enable = hs_robin_enable;
+    result.hs_comp = hs_comp;
+    result.hs_ff = [hs_ff_num; hs_ff_den];
 end
 if exist('robin_ns', 'var')
     % Pretest nominal state and design of the Robin operator.

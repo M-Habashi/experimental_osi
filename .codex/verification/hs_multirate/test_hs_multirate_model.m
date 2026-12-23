@@ -15,6 +15,7 @@ n = numel(fm);
 ws = get_param(model, 'ModelWorkspace');
 assignin(ws, 'hs_mr', hs_mr);
 assignin(ws, 'hs_robin', law);
+assignin(ws, 'hs_comp', struct('enable', 0, 'K_on', 0, 'K_off', 0, 'weight', 0.5, 'dwell', 1, 'ramp', 0.1));
 assignin(ws, 'fm_in', timeseries(fm(:), (0:n-1)'*hs_mr.dt));
 set_param(model, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', ...
     'FixedStep', num2str(hs_mr.dt, 17), 'StopTime', num2str((n-1)*hs_mr.dt, 17), ...

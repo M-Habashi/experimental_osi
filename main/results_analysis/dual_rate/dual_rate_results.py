@@ -1,4 +1,4 @@
-"""Results of the dual-rate tests 14a to 14d for the multi-time-step report (analysis workstation, Python).
+"""Results of the dual-rate tests 14a to 14d, 16a and 16b for the multi-time-step report (analysis workstation, Python).
 
     python dual_rate_results.py RECORD.mat [--single TEST4.mat] [--repeat TEST3.mat TEST10.mat] [--k0 6.79] [--out FOLDER]
     python dual_rate_results.py --selftest
@@ -15,7 +15,9 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
   events    solves, extended solves, largest coarse step, active-set iterations, yielded member ends, guard code
   ranges    applied Robin stiffness, posterior mean and 5 to 95 % quantiles of the tangent stiffness while the specimen moves [k0 of SP5],
             and whether each quantity stayed in the range of the common Lyapunov function (CERTIFIED)
-  --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a: test 4, 14d: test 3). Both records start at the start of
+  Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b: event-triggered update)
+  compensator    16b: switches of its weight and the share of the motion with a weight above 0; the replayed weight must equal the log
+  --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a and 16a: test 4, 14d: test 3). Both records start at the start of
             the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
   --repeat  the same two values between two repeated single-rate tests (tests 3 and 10): the scatter that a difference has to exceed
@@ -99,9 +101,11 @@ class DualRate:
 
 
 def adaptive_stiffness(fm, um, am, m_hat, pause, p):
-    """K_R [N/m] of step_HS_robin.m (adapt_K, force sign 1, eta_K 1) after every sample: regularized affine fit with forgetting"""
+    """K_R and the estimate K_hat [N/m] of step_HS_robin.m (adapt_K, force sign 1, eta_K 1) after every sample: regularized affine fit with
+    forgetting. K_R takes the estimate when they differ by more than K_event max(K_R, 0.3 K_cal)."""
     n_up, (lo, hi) = int(p['update_n'][0]), p['M_phys']
-    K, count, s, out = min(max(p['K_cal'][0], p['K_min'][0]), p['K_max'][0]), 0, np.zeros(5), np.zeros(len(fm))
+    K, count, s, out = min(max(p['K_cal'][0], p['K_min'][0]), p['K_max'][0]), 0, np.zeros(5), np.zeros((len(fm), 2))
+    KR, band = K, p.get('K_event', [0.])[0]
     b, eps = 1 - np.exp(-n_up / FS / p['T_K'][0]), p['eps_u'][0]
     for k in range(len(fm)):
         if pause[k] == 0:
@@ -111,8 +115,25 @@ def adaptive_stiffness(fm, um, am, m_hat, pause, p):
                 s += b * (np.array([1., um[k], f, um[k] * f, um[k] ** 2]) - s)
                 K = (s[3] - s[1] * s[2] / s[0] + eps * s[0] * p['K_cal'][0]) / (s[4] - s[1] ** 2 / s[0] + eps * s[0])
                 K = min(max(K, p['K_min'][0]), p['K_max'][0])
-        out[k] = K
-    return out
+                if abs(K - KR) > band * max(KR, .3 * p['K_cal'][0]):
+                    KR = K
+        out[k] = KR, K
+    return out.T
+
+
+def compensator_weight(K_hat, stop, c):
+    """weight of the feedforward compensator after every sample and its number of switches (compensator_weight.m)"""
+    g, target, since, switches, out = 0., 0., np.inf, 0, np.zeros(len(K_hat))
+    d = 1 / (FS * c['ramp'][0])
+    for k, K in enumerate(K_hat):
+        if not stop[k]:
+            since += 1 / FS
+            want = 0. if K > c['K_off'][0] else c['weight'][0] if K < c['K_on'][0] else target
+            if want != target and (want == 0. or since >= c['dwell'][0]):
+                target, since, switches = want, 0., switches + 1
+            g += min(max(target - g, -d), d)
+        out[k] = g
+    return out, switches
 
 
 def read(path):
@@ -129,7 +150,14 @@ def read(path):
                  intensity=num('intensity_factor', .25), gain=num('command_gain', 1.), dual=num('dual_rate', 0.) > 0)
         if d['source'] == 0 and d['dual']:
             p = {k: np.asarray(r['hs_robin'][k]).ravel() for k in ('K_cal', 'K_min', 'K_max', 'M0', 'M_phys', 'eps_u', 'T_K', 'update_n')}
-            d['law'] = adaptive_stiffness(d['fm'], 1e-3 * d['dm'], 9.80665 * col(r['am'])[:, 0], col(r['m_hat'])[:, 0], d['dd_pause_enable_log'], p)
+            if 'K_event' in r['hs_robin']:
+                p['K_event'] = np.asarray(r['hs_robin']['K_event']).ravel()
+            d['law'], d['K_hat'] = adaptive_stiffness(d['fm'], 1e-3 * d['dm'], 9.80665 * col(r['am'])[:, 0], col(r['m_hat'])[:, 0], d['dd_pause_enable_log'], p)
+        if num('compensator_switched', 0.) and num('command_gain', 1.):
+            c = {k: np.asarray(r['hs_comp'][k]).ravel() for k in ('K_on', 'K_off', 'weight', 'dwell', 'ramp')}
+            stop = (d['dd_pause_enable_log'] != 0) | (d['log'][:, 9] != 0)
+            d['gamma'], d['switches'] = compensator_weight(d['K_hat'], stop, c)
+            d['ff'] = np.asarray(r['hs_ff']) if r['hs_ff'].shape[0] == 2 else np.asarray(r['hs_ff']).T
         if 'dual_rate_test' in r['hs']:
             d['test'] = ''.join(chr(c) for c in np.asarray(r['hs']['dual_rate_test']).ravel())
     return d
@@ -210,7 +238,8 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
     assert d['dual'], 'not a dual-rate record'
     un, start, s, pub, kr = replay(d)
     active = d['dd_pause_enable_log'] == 0
-    e_cmd = float(np.abs(lfilter(*LEAD, un) - d['dd'])[active].max())
+    command = un + d['gamma'] * (lfilter(*d['ff'], un) - un) if 'gamma' in d else un
+    e_cmd = float(np.abs(lfilter(*LEAD, command) - d['dd'])[active].max())
     w = slice(start + RS.RECORD.start, min(start + RS.RECORD.stop, len(un)))
     ref = HF.reference(d['strength'], k0_id / K_SP5, ground_scale=d['intensity'] / .25)[0][:, 3]
     ref = ref[RS.RECORD.start:RS.RECORD.start + w.stop - w.start]
@@ -221,15 +250,23 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
              peak_u_N_mm=float(np.abs(un[w]).max()), max_gap_mm=float(np.abs(un - um)[active].max()), delay_ms=lag(un[w], um[w]),
              ends_yielded=int((s.fr.p != 0).sum()), guard_code=int(d['log'][:, 9].max()))
     # events: the log of the target, checked against the replay
-    logged = pub if d['steps'] is None else np.rint(d['steps']).astype(int)
+    logged = pub if d['steps'] is None else np.rint(d['steps'][:, :2]).astype(int)
     wrong, offset = compare_events(logged, pub, d['period'])
     during, after, n_long = extended(logged[:, 0], d['period'])
+    if d['steps'] is not None and wrong == 0:                       # the log merges extended solves that follow each other
+        n_long = int((L[:, 1] > d['period']).sum())
     r['events'] = dict(source='replay (no log in the record)' if d['steps'] is None else 'log of the target', extended_solves=n_long,
                        largest_coarse_step_samples=int(logged[:, 0].max() * d['period']), most_iterations=int(logged[:, 1].max()),
                        coarse_steps_samples=[int(x) * d['period'] for x in np.unique(logged[logged[:, 0] > 0, 0])],
                        replay=dict(solves=len(L), extended_solves=int((L[:, 1] > d['period']).sum()), samples_that_differ=wrong,
                                    offset_samples=offset))
     r['replay agrees'] = bool(d['steps'] is not None and wrong == 0 and e_cmd < 1e-6)
+    if 'law' in d:
+        r['Robin updates'] = dict(applied=int(np.count_nonzero(np.diff(d['law'][active]))), estimates=int(np.count_nonzero(np.diff(d['K_hat'][active]))))
+    if 'gamma' in d:
+        off = float(np.abs(d['steps'][:, 2] - d['gamma'])[active].max())
+        r['compensator'] = dict(switches=d['switches'], share_on=float((d['gamma'][w] > 0).mean()), weight_minus_log=off)
+        r['replay agrees'] &= off < 1e-9
     # error of u_N in and after the extended coarse steps
     fine = replay(d, period=1)[0]
     size = np.sqrt(np.mean(ref ** 2))
@@ -284,17 +321,21 @@ def selftest():
              strength=.1, period=4, source=0, intensity=.25)
     d['log'][:, 2:6] = np.array([5., 4., 6., 4.5])
     d['log'][:, 7] = 1.
-    law = dict(K_cal=8121605.67, K_min=0., K_max=8676929.14, M0=29.3, M_phys=[19.05, 39.56], eps_u=1e-8, T_K=.5, update_n=41.)
-    d['law'] = adaptive_stiffness(d['fm'], 1e-3 * um, 0 * um, 0 * um, d['dd_pause_enable_log'], {k: np.atleast_1d(v) for k, v in law.items()})
+    law = dict(K_cal=8121605.67, K_min=0., K_max=8676929.14, M0=29.3, M_phys=[19.05, 39.56], eps_u=1e-8, T_K=.5, update_n=41., K_event=.1)
+    comp, ff = dict(K_on=6.3e6, K_off=7.4e6, weight=.5, dwell=1., ramp=.1), np.array([[.3, .2, 0.], [1., -.6, .1]])
+    d['law'], d['K_hat'] = adaptive_stiffness(d['fm'], 1e-3 * um, 0 * um, 0 * um, d['dd_pause_enable_log'], {k: np.atleast_1d(v) for k, v in law.items()})
     un, start, s, pub, _ = replay(d)
     assert pub[:, 0].max() > 1, 'no extended solve in the self-test'
     with tempfile.TemporaryDirectory() as tmp:
-        def write(name, steps, dual=1.):
+        def write(name, steps, dual=1., gamma=None):
             with h5py.File(f'{tmp}/{name}.mat', 'w') as f:
                 g = f.create_group('result')
-                for k, x in dict(dd=lfilter(*LEAD, un), dc=um, dm=um, am=0 * um, m_hat=0 * um, fm=d['fm'], dd_pause_enable_log=d['dd_pause_enable_log']).items():
+                for k, x in dict(dd=lfilter(*LEAD, un if gamma is None else un + gamma * (lfilter(*ff, un) - un)), dc=um, dm=um, am=0 * um, m_hat=0 * um, fm=d['fm'], dd_pause_enable_log=d['dd_pause_enable_log']).items():
                     g[k] = x[None]
-                g['robin_log'], g['dual_rate_log'] = d['log'].T, steps.T.astype(float)
+                g['robin_log'], g['dual_rate_log'] = d['log'].T, np.c_[steps, np.zeros(n) if gamma is None else gamma].T.astype(float)
+                g['hs/compensator_switched'], g['hs_ff'] = np.array([[float(gamma is not None)]]), ff.T
+                for k, x in comp.items():
+                    g[f'hs_comp/{k}'] = np.atleast_2d(x)
                 for k, x in dict(hinge_strength=.1, dual_rate_period=4, robin_source=0, intensity_factor=.25, dual_rate=dual).items():
                     g[f'hs/{k}'] = np.array([[x]], float)
                 for k, x in law.items():
@@ -303,11 +344,15 @@ def selftest():
         good, single = write('good', pub), write('single', pub, 0.)
         bad = pub.copy()
         bad[20000:20004, 0] = 3
+        gamma, n_switch = compensator_weight(d['K_hat'], d['dd_pause_enable_log'] != 0, {k: [v] for k, v in comp.items()})
+        assert n_switch > 0, 'no switch in the self-test'
+        c = analyse(write('comp', pub, gamma=gamma))
         a, b = analyse(good, single=single, repeat=(single, single)), analyse(write('bad', bad))
     assert a['replay agrees'] and a['events']['extended_solves'] == a['events']['replay']['extended_solves'], a['events']
+    assert c['replay agrees'] and c['compensator']['switches'] == n_switch and c['Robin updates']['applied'] < c['Robin updates']['estimates'], c
     assert not b['replay agrees'] and b['events']['largest_coarse_step_samples'] == 12, b['events']
     assert a['difference between the repeated tests']['original time axis [%]'] < 1e-9
-    assert abs(a['ranges [k0 of SP5]']['robin'][0] - 5.5 / K_SP5) < .03 and not a['in the range of the common Lyapunov function']['elastic_frame']
+    assert abs(a['ranges [k0 of SP5]']['robin'][0] - 5.5 / K_SP5) < .1 and not a['in the range of the common Lyapunov function']['elastic_frame']
     print(json.dumps(a, indent=1))
     print('SELF-TEST PASSED')
 

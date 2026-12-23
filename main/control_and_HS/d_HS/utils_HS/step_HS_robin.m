@@ -21,6 +21,8 @@ function [dd, state] = step_HS_robin(varargin)
 %       the exponentially weighted recent path (RLS with forgetting): the
 %       slope is invariant to force offsets and residual deformation, and
 %       the regularization returns it to K_cal when the motion is small.
+%       K_event > 0: K_R takes the new estimate only when it differs from K_R
+%       by more than K_event*max(K_R, 0.3*K_cal) (event-triggered update).
 %     external_K  K_R = clamp(k_ext, K_min, K_max) from an external
 %       estimator (e.g. a 256 Hz tangent-stiffness estimate); NaN holds K_R.
 %   New coefficients act from the next step, so augmentation and
@@ -46,7 +48,7 @@ if ischar(varargin{1}) || isstring(varargin{1})
             if prm.adapt_K, K_R = min(max(K_R, prm.K_min), prm.K_max); end
             dd = struct('x', zeros(3*size(prm.K, 1), 1), ...
                 'M_R', prm.eta_M*prm.M0, 'C_R', prm.eta_C*prm.C0, ...
-                'K_R', K_R, ...
+                'K_R', K_R, 'K_hat', K_R, ... % applied, latest estimate
                 'S_1', 0, 'S_u', 0, 'S_f', 0, 'S_uf', 0, 'S_uu', 0, ...
                 'power', 0, 'count', 0);
         otherwise
@@ -88,6 +90,7 @@ prm = struct('dt', dt, 'n', hs.n_floor, 'M', hs.M, 'C', hs.C, ...
     'T_K', 0.5, ...               % stiffness-fit forgetting time [s]
     'eps_u', 1e-8, ...            % fit regularization, (0.1 mm)^2 [m^2]:
     ...                           % a few displacement-noise variances
+    'K_event', 0, ...             % band of the event-triggered K_R update; 0 = always
     'a_rms_min', 0.03, ...        % excitation needed to move M_R [m/s^2]
     'T_power', 0.5, ...           % acceleration-power window [s]
     'external_K', false, ...      % K_R from the k_ext input (adapt_K off)
@@ -227,7 +230,10 @@ if prm.adapt_K
     % Weighted covariance and variance (times S_1 > 0) of the recent path.
     c_uf = state.S_uf - state.S_u*state.S_f/state.S_1;
     v_uu = state.S_uu - state.S_u^2/state.S_1;
-    state.K_R = min(max(prm.eta_K*(c_uf + prm.eps_u*state.S_1*prm.K_cal) ...
+    state.K_hat = min(max(prm.eta_K*(c_uf + prm.eps_u*state.S_1*prm.K_cal) ...
         /(v_uu + prm.eps_u*state.S_1), prm.K_min), prm.K_max);
+    if abs(state.K_hat - state.K_R) > prm.K_event*max(state.K_R, 0.3*prm.K_cal)
+        state.K_R = state.K_hat;
+    end
 end
 end

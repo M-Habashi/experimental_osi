@@ -11,8 +11,10 @@ function add_hs_multirate_block(model_file, on_copy)
 %   code in the same column of the log (codes: docs/refined_mesh_hinges.md). The
 %   stiffness of the solver guard is the least-squares secant of the estimator
 %   block, for every coupling, and not a number while the estimator is not valid.
-%   The log gets two more columns: coarse step [periods] and active-set iterations.
-% Parameters hs_mr and hs_robin come from main_ColumnSetup.m (prompt 'Dual-rate test').
+%   The log gets three more columns: coarse step [periods], active-set iterations and
+%   compensator weight. 'Feedforward compensator' becomes feedforward_blend with this
+%   weight (test 16b; the weight is 0 in all other tests and the command passes unchanged).
+% Parameters hs_mr, hs_robin, hs_comp, hs_ff_num and hs_ff_den come from main_ColumnSetup.m (prompt 'Dual-rate test').
 
 if nargin < 2, on_copy = false; end
 assert(on_copy || strcmp(version('-release'), '2020b'), ...
@@ -35,7 +37,8 @@ try
         add_robin_estimator_blocks(new_file, on_copy);
     end
     for name = {rd, 'HS coupling switch', 'k_ext to 2048 Hz', 'est to 2048 Hz', ...
-            'Mux robin log', 'From hs_dm_m rd', 'From hs_am_g rd', 'From hs_m_hat rd', 'From dd_pause_enable hs'}
+            'Mux robin log', 'Feedforward compensator', 'Added delay reference', 'HS Delay Compensator', ...
+            'From hs_dm_m rd', 'From hs_am_g rd', 'From hs_m_hat rd', 'From dd_pause_enable hs'}
         assert(~isempty(find_system(sg, 'SearchDepth', 1, 'Name', name{1})), ...
             'Block ''%s'' is missing in %s.', name{1}, model_file)
     end
@@ -65,12 +68,28 @@ chart.Script = strjoin({'function k_hat = hs_mr_k_hat(est)'; '%#codegen'
     'k_hat = NaN;'
     'if est(8) > 0.5, k_hat = 1e6*est(1); end'
     'end'}, newline);
+ff = 'Feedforward compensator';
+delete_line(sg, 'Added delay reference/1', [ff '/1']);
+delete_line(sg, [ff '/1'], 'HS Delay Compensator/1');
+position = get_param([sg '/' ff], 'Position');
+delete_block([sg '/' ff]);
+add_block('simulink/User-Defined Functions/MATLAB Function', [sg '/' ff], 'Position', position);
+chart = find(sfroot, '-isa', 'Stateflow.EMChart', 'Path', [sg '/' ff]);
+chart.Script = strjoin({'function y = hs_ff_blend(u, gamma, hs_ff_num, hs_ff_den)'; '%#codegen'
+    'y = feedforward_blend(u, gamma, hs_ff_num, hs_ff_den);'
+    'end'}, newline);
+for p = {'hs_ff_num', 'hs_ff_den'}
+    d = find(chart, '-isa', 'Stateflow.Data', 'Name', p{1});
+    d.Scope = 'Parameter';
+    d.Tunable = false;
+end
 set_param([sg '/Mux robin log'], 'Inputs', '4');
 wires = {'fm/1', 'HS MR interface/1'; 'From dd_pause_enable hs/1', 'HS MR interface/2'
     'From hs_dm_m rd/1', 'HS MR interface/4'; 'k_ext to 2048 Hz/1', 'HS MR interface/5'
     'From hs_am_g rd/1', 'HS MR interface/6'; 'From hs_m_hat rd/1', 'HS MR interface/7'
     'est to 2048 Hz/1', 'HS MR k_hat/1'; 'HS MR k_hat/1', 'HS MR mux/3'; 'HS MR interface/1', 'HS coupling switch/1'
-    'HS MR interface/4', 'Mux robin log/3'; 'HS MR interface/5', 'Mux robin log/4'};
+    'HS MR interface/4', 'Mux robin log/3'; 'HS MR interface/5', 'Mux robin log/4'
+    'Added delay reference/1', [ff '/1']; 'HS MR interface/6', [ff '/2']; [ff '/1'], 'HS Delay Compensator/1'};
 for k = 1:size(wires, 1)
     add_line(sg, wires{k, :}, 'autorouting', 'on');
 end
