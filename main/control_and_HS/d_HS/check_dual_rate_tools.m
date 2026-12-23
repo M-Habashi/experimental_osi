@@ -73,10 +73,10 @@ for k = 1:n, y_0(k) = feedforward_blend(ev.un(k), compensator_weight(0, 0, off, 
 clear robin_adaptive_stiffness compensator_weight feedforward_blend
 y = ev.un + g_1.*(filter(num, den, ev.un) - ev.un);
 updates = nnz(diff(K_1));
-fprintf('tests 16a, 16b: %d updates of K_R, difference to the simulation %.1e N/m, weight %.1e, filter %.1e mm\n', ...
+fprintf('tests 16a, 16b: %d updates of K_R, difference to the simulation %.1e N/m, gamma %.1e, filter %.1e mm\n', ...
     updates, max(abs(K_1 - ev.K_R)), max(abs(g_1 - ev.gamma)), max(abs(y_1 - y)))
 assert(max(abs(K_1 - ev.K_R)) < 1e-3 && max(abs(g_1 - ev.gamma)) < 1e-9 && max(abs(y_1 - y)) < 1e-6)
-assert(updates > 2 && max(g_1) == 0.5 && any(diff(g_1) < 0) && isequal(y_0, ev.un), 'The reference must contain updates and a reduction of the weight, and a weight of 0 must pass the command.')
+assert(updates > 2 && max(g_1) == 0.5 && any(diff(g_1) < 0) && isequal(y_0, ev.un), 'The reference must contain updates and a reduction of gamma, and a gamma of 0 must pass the command.')
 
 %% 3) Settings, go decision and timing verdict
 folder = tempname;

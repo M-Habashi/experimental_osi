@@ -288,7 +288,7 @@ robin_est = load(fullfile(projectFolder, 'saved_results', ...
     'robin_estimator', hs.robin_estimator_file));
 hs_ff_num = [1 0];
 hs_ff_den = [1 0];
-% Tests 16b and 17c: weight of the compensator from the Robin stiffness, see compensator_weight.m.
+% Tests 16b and 17c: compensation gain from the Robin stiffness, see compensator_weight.m.
 hs_comp = struct('enable', double(hs.dual_rate && hs.compensator_switched), ...
     'K0', 1e6*robin_est.K0, 'weight', 0.5, 'ramp', 0.1);
 if hs.feedforward

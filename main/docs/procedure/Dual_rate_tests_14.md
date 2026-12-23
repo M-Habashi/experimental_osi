@@ -28,12 +28,12 @@ more periods, and the next coarse step is longer.
 | 14b | Adaptive R-D, law of test 4 | 0 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 | 16a | Adaptive R-D, event-triggered update | 0 | 1 (as designed) | 14a, but the Robin stiffness takes the new estimate only when it differs by more than 10 %. The event comes from the specimen. The question is whether about 10 updates give the response of 14a, which has about 2600. |
-| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The compensation gain gamma follows K_R, so an update of K_R changes gamma if K_R is above 1.19 k0 before or after it. |
+| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The compensation gain gamma follows K_R, so an update of K_R changes gamma if K_R is above 0.9 k0 before or after it. |
 | 17a | Adaptive R-D, event-triggered update | 0 | 0.1 | 14b with the update rule of 16a. Events of the frame (longer solves) and of the specimen (updates of K_R) occur in the same test. |
-| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | Compensation together with events of the solver and of the specimen. In the simulations at 1.03 and 1.12 x SP5 the compensation gain changes only once, 0.06 s after the start and before the ground motion. During the ground motion it changes at 1.25 x SP5 only. The periods of the estimator are fixed. |
+| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | Compensation together with events of the solver and of the specimen. In the simulations the compensation gain also changes during the ground motion, at 1.03 x SP5 near 6.7 and 13.5 s. The periods of the estimator are fixed. |
 
 Events of the numerical substructure (14b, a solve that takes longer) and of the specimen (16a) are tested separately and together (17a). Tests 16b and 17c
-show the effect of the compensator. They show an event of the control architecture during the ground motion only if K_R exceeds 1.19 k0 there (check the compensation gain in the log). The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
+show the compensator with a gain that changes during the ground motion (check gamma in the log). A constant gain of 0.5 meets the same stability requirement, so they do not show that the change keeps the loop stable. The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
 
 All use El Centro x 0.25, command gain 1 and no added delay. Only 16b and 17c use the compensator. The strength 0.1 is a test of the solver and not
 a property of the designed frame, which reaches 0.2 of the plastic moment only.
@@ -49,13 +49,15 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
 
 **Rule of 16b** (`derivative_compensator.m`, `compensator_weight.m`, `feedforward_blend.m`): the command is u_N + gamma (F{u_N} - u_N).
 - F = 1 + T s L(s): T = 67 ms is the low-frequency tracking delay of the actuator model from the pre-test, L a low-pass (pole pair at 9 Hz, pole at 110 Hz). F has static gain 1 and tends to 1 above 60 Hz.
-- gamma = min(0.5, G), G = 1 - 1.75 (K_R/k0 - 0.9), not below 0. This is 0.5 up to K_R = 1.19 k0 (8.05 kN/mm) and 0.34 at the upper limit of K_R (1.28 k0). gamma starts at 0 and changes by at most 0.5 in 0.05 s.
+- gamma = min(0.5, G/2), G = 1 - 1.75 (K_R/k0 - 0.9), not below 0. This is 0.5 up to K_R = 0.9 k0 (6.11 kN/mm), 0.24 at the start (K_R = 1.2 k0) and 0.17 at the upper limit of K_R (1.28 k0). gamma starts at 0 and changes by at most 0.5 in 0.05 s.
   It uses the Robin stiffness in use, so the target changes only when an event changes K_R. There are no thresholds and no dwell time. gamma is held during a pause and after a trip.
-  While gamma falls, the ramp keeps it above G by at most 0.08 for some milliseconds. Every history of gamma between 0 and 0.5 meets the condition below in the same cases, so this is covered.
-- Why G: for a fixed specimen stiffness, K_R and coarse step, every history of gamma between 0 and G is stable in 3431 of 3435 linear modes (five models, 0 to 10 ms of added delay). The other four are model B with 28 kg at 0.5 to 0.58 k0 and 4 to 6 ms.
+- **One stability requirement for all tests** (`MTS_RTHS/trail17/stability_requirement.py`): (1) every loop mode of the test is stable with added delays up to 15 ms, and (2) the interval of every gain that the test updates can be doubled
+  without loss of stability. Condition 2 applies to K_R in 14a, 14b, 16a and 17a and to K_R and gamma in 16b and 17c. Conventional tests update no gain. It is checked for the five identified models and 18 kg with a specimen stiffness of 0.7 to 1.25 k0. All tests meet it.
+  With 36 kg and actuator model B every type of coupling fails condition 1 (from 1 to 3 ms of added delay), and with model A the R-D tests fail it from 6 ms. At 0.5 k0 the model B with 28 kg fails it with and without the compensator. The specimen stays that soft for at most 0.19 s at a time.
+- Why G/2: every history of gamma between 0 and G is stable for a fixed specimen stiffness, K_R and coarse step, so half of it leaves the margin of 2. While gamma falls it can exceed the target for some milliseconds. Every history of K_R (0.5 to 1.28 k0) together with gamma (0 to 0.5) is also stable, so this is covered.
   A specimen stiffness that varies at the same time is covered by simulation only: 107 runs, all decay (section 4).
 - Why 0.5: a compensation gain of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3 at 1.03 to 1.25 x SP5. The largest values in the admitted range are 2.51 mm (1.0 x SP5, model B, 36 kg)
-  and 2.65 mm with 4 ms of added delay. The latter is only 0.05 mm below the proposed limit of 2.7 mm, so that limit can stop a valid run on a slower actuator.
+  and 2.62 mm with 4 ms of added delay. The latter is only 0.08 mm below the proposed limit of 2.7 mm, so that limit can stop a valid run on a slower actuator.
 - The first design of 16b (compensator of `sp5_flow_g1.mat`, compensation gain switched at 0.9 and 1.1 k0) diverged in 2 of 75 runs and is removed from the code.
 - The command is amplified near 9 Hz (3.1 times at gamma = 0.5). Look at the noise of `dc` and `dm` near 9 Hz first.
 
@@ -84,7 +86,7 @@ Order: 14d (done), 14a, 14b, 14c, 16a, 17a, 16b, 17c. Then tests 10 and 15. Run 
 named `sp5_test14d_dual_rate` and so on.
 
 **MTS limits, set before every dual-rate test, and checked again before 17a, 16b and 17c.** Force: inside 11.1 kN (2.5 kip), with the interlock action that removes the hydraulic pressure. Displacement: just outside the expected peak of section 4 (proposed: 2.7 mm from
-the start position). The operator and the laboratory rules decide the values. Expected peak force of 16b: 9.1 to 9.9 kN (2.05 to 2.23 kip) at 1.03 to 1.12 x SP5, 10.8 kN (2.42 kip) at 1.25. Test 3 reached 8.1 kN (1.83 kip).
+the start position). The operator and the laboratory rules decide the values. Expected peak force of 16b: 9.2 to 9.9 kN (2.07 to 2.23 kip) at 1.03 to 1.12 x SP5, 10.7 kN (2.41 kip) at 1.25. Test 3 reached 8.1 kN (1.83 kip).
 The limits stop a test that leaves this range. They do not keep it stable, and an oscillation near 40 to 100 Hz can load the bolts while it stays inside them. The oscillation guard (0.12 mm) and the operator's stop at
 any fast oscillation therefore apply as before.
 
@@ -98,16 +100,16 @@ Specimen of 1.03 to 1.12 x SP5, actuator models that agree with test 1, solver i
 | 14b | 6.9 to 7.1 | 64 | 1.20 to 1.25 | 1.66 to 1.73 | 20 to 25 |
 | 14c | 35 to 38 | 59 | 1.57 to 1.59 | 2.09 to 2.15 | 22 to 28 |
 | 16a | 8.1 to 8.9 | 64 to 65 | 1.54 to 1.61 | 2.41 to 2.51 | 0 |
-| 16b | 5.1 to 5.3 | 33 | 0.92 to 0.94 | 2.60 to 2.69 | 0 |
+| 16b | 5.1 to 5.6 | 34 to 37 | 0.92 to 0.95 | 2.60 to 2.69 | 0 |
 | 17a | 7.1 to 7.6 | 64 | 1.18 to 1.24 | 1.63 to 1.71 | as 14b |
-| 17c | 4.8 to 5.0 | 33 | 0.70 to 0.72 | 1.77 to 1.85 | as 14b |
+| 17c | 5.0 to 5.3 | 35 to 38 | 0.70 to 0.72 | 1.77 to 1.84 | as 14b |
 
 17a: 107 runs with the corrected specimen force and the limit of 16 samples (`MTS_RTHS/trail17/combined_17_lab.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. 5 to 12 updates of K_R without added delay,
 peak u_m 1.28 to 1.34 mm and peak force 7.0 to 7.4 kN (1.57 to 1.67 kip) at 1.03 to 1.12 x SP5.
-17c: the same 107 cases, all decay. 7 to 13 updates of K_R, peak u_m 1.62 to 1.69 mm and peak force 7.7 to 8.3 kN (1.74 to 1.87 kip) at 1.03 to 1.12 x SP5.
+17c: the same 107 cases, all decay. About 7 updates of K_R and 5 to 7 changes of the target of gamma, peak u_m 1.62 to 1.68 mm and peak force 7.7 to 8.3 kN (1.74 to 1.87 kip) at 1.03 to 1.12 x SP5.
 
-16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The compensation gain falls below 0.5 only while K_R exceeds 1.19 k0. At 1.03 and 1.12 x SP5 its target changes once, 0.06 s after the start, and then stays at 0.5. At 1.25 x SP5 it also changes during the ground motion.
-16b: 107 runs with the corrected specimen force (`MTS_RTHS/trail17/weight_rule.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. Peak u_m 2.55 to 2.58 mm at 0.9 x SP5, 2.46 to 2.48 mm at 1.03, 2.30 to 2.32 mm at 1.25.
+16a: 7 to 11 updates of K_R in the simulation. 16b: 9 to 13 updates of K_R. gamma falls below 0.5 only while K_R exceeds 0.9 k0. At 1.03 and 1.12 x SP5 its target changes 7 to 9 times between 0.24 and 0.5, some of them during the ground motion (the specimen moves from about 6 s after the start).
+16b: 107 runs with the corrected specimen force (`MTS_RTHS/trail17/weight_rule.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. Peak u_m 2.55 to 2.58 mm at 0.9 x SP5, 2.45 to 2.48 mm at 1.03, 2.16 to 2.30 mm at 1.25.
 16a: 24 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
 Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. More runs of tests 14a to 14c and 16a with 18 and 36 kg (1.03 x SP5) all decayed, and
 J_N changed by at most 0.3 points. `dual_rate_go` accepts 18 to 36 kg and 1.0 to 1.25 x SP5.
@@ -158,6 +160,8 @@ exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Checks and open points
+- 23 December, second gain rule of 16b and 17c, gamma = min(0.5, G/2), MATLAB R2026a: `check_dual_rate_tools` and `check_robin_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample (new `events_16b.mat`, 1.12 x SP5).
+  A model built before this change runs the old rule: build it again and repeat the timing check.
 - 23 December, second review: a force or displacement signal that is not a finite number now stops the command (code 7). Before, the command became NaN without a guard code. The timing check counts only
   solves of more than one period, where the first ordinary solve counted before. A timing result is refused if it did not run the adaptive law or has a future date, and is deleted when the model is installed again or a new check starts.
 - 23 December, review: the timing check now runs the adaptive law too (before, it ran conventional coupling, so the fit was not timed). The setup script gave the right settings for

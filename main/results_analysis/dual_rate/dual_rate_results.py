@@ -124,8 +124,8 @@ def adaptive_stiffness(fm, um, am, m_hat, pause, p):
 
 
 def compensator_weight(K_R, stop, c):
-    """weight of the feedforward compensator after every sample and the number of changes of its target (compensator_weight.m)"""
-    target = np.clip(1 - 1.75 * (K_R / c['K0'][0] - .9), 0, c['weight'][0])
+    """compensation gain of the feedforward compensator after every sample and the number of changes of its target (compensator_weight.m)"""
+    target = np.clip((1 - 1.75 * (K_R / c['K0'][0] - .9)) / 2, 0, c['weight'][0])
     g, d, out = 0., 1 / (FS * c['ramp'][0]), np.zeros(len(K_R))
     for k, t in enumerate(target):
         if not stop[k]:
@@ -344,7 +344,7 @@ def selftest():
         bad = pub.copy()
         bad[20000:20004, 0] = 3
         gamma, changes = compensator_weight(d['law'], d['dd_pause_enable_log'] != 0, {k: [v] for k, v in comp.items()})
-        assert changes > 0, 'constant weight in the self-test'
+        assert changes > 0, 'constant compensation gain in the self-test'
         c = analyse(write('comp', pub, gamma=gamma))
         a, b = analyse(good, single=single, repeat=(single, single)), analyse(write('bad', bad))
     assert a['replay agrees'] and a['events']['extended_solves'] == a['events']['replay']['extended_solves'], a['events']
