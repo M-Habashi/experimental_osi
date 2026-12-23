@@ -12,7 +12,7 @@ for k = 1:numel(period)
 end
 checks = {isempty(run.stopped), sprintf('no overload or early stop %s', run.stopped)
     run.seconds >= 0.95*run.duration, sprintf('log of %.0f s of %.0f s', run.seconds, run.duration)
-    run.long_solves > 0, sprintf('%d solves of more than one period (needed: at least 1)', run.long_solves)
+    run.long_solves > 0, sprintf('%d intervals with a coarse step longer than one period (at least 1 required)', run.long_solves)
     run.trip == 0, sprintf('guard code %d', run.trip)};
 for k = 1:size(checks, 1), fprintf('%s: %s\n', checks{k, 2}, word{checks{k, 1} + 1}), end
 r = struct('largest', largest, 'period', period, 'limit', limit, 'run', run, ...

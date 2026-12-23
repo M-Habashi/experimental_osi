@@ -28,7 +28,9 @@ evalin('base', 'clear logsout')
 slbuild(model);
 tg = loadModel(tg, model);
 before = height(list(tg.FileLog));
+assert(getparam(tg, '', 'dd_pause_enable') == 1, 'Timing model must start paused.')
 start(tg, 'AutoImportFileLog', true, 'StopTime', duration);
+stopOnExit = onCleanup(@() stopIfRunning(tg));
 pause(5)
 setparam(tg, '', 'dd_pause_enable', 0);         % earthquake clock and frame run
 largest = zeros(1, 3);
@@ -36,18 +38,19 @@ stopped = '';
 clock0 = tic;
 while toc(clock0) < duration - 5
     pause(1)
-    if ~strcmpi(char(tg.status), 'running')
-        if toc(clock0) < duration - 10, stopped = char(string(tg.ModelStatus.Error)); break, end
-        break
-    end
-    info = tg.ModelStatus.TETInfo;
-    if numel(info) == 3                         % one entry per task, fastest first
-        largest = max(largest, [info.TETMax]);
-    end
+    if ~strcmpi(char(tg.status), 'running'), break, end
+    largest = peakTimes(largest, tg.ModelStatus.TETInfo, period);
 end
-info = tg.ModelStatus.TETInfo;                  % shown as read, to check the order of the tasks
+stopIfRunning(tg)
+status = tg.ModelStatus;
+info = status.TETInfo;
+largest = peakTimes(largest, info, period);
+if ~isempty(status.Error)
+    stopped = char(string(status.Error));
+elseif status.ExecTime < duration - 1
+    stopped = sprintf('stopped at %.3f s', status.ExecTime);
+end
 disp(info)
-if strcmpi(char(tg.status), 'running'), stop(tg), end
 
 data = readLog(tg, before);
 trip = 0; coarse_step = 0; seconds = 0;
@@ -66,6 +69,18 @@ r.TETInfo = info;
 if ~isfolder(folder), mkdir(folder); end
 save(fullfile(folder, 'timing.mat'), 'r')
 save(fullfile(folder, ['timing_' datestr(now, 'yyyymmdd_HHMMSS') '.mat']), 'r')
+end
+
+function largest = peakTimes(largest, info, period)
+if numel(info) ~= numel(period), return, end
+[rates, order] = sort([info.Rate]);
+if all(abs(rates - period) < 1e-8)
+    largest = max(largest, [info(order).TETMax]);
+end
+end
+
+function stopIfRunning(tg)
+if strcmpi(char(tg.status), 'running'), stop(tg), end
 end
 
 function tg = loadModel(tg, model)
@@ -97,6 +112,6 @@ for k = 1:60
 end
 if evalin('base', 'exist(''logsout'', ''var'')')
     logsout = evalin('base', 'logsout');
-    data = logsout.FileLogSignals{1}.Values.Data;
+    data = column_log_samples(logsout.FileLogSignals{1}.Values.Data);
 end
 end

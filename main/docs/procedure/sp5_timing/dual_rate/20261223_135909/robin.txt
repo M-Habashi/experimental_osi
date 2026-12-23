@@ -1,0 +1,18 @@
+Replay: max |lead(u_I^N) - logged dd| = 1.120e-10 mm; K_R 4.623 to 8.122 kN/mm
+                            <strong>Description</strong>                      <strong>Unit</strong>    <strong>Value</strong>
+          <strong>_______________________________________________</strong>    <strong>____</strong>    <strong>_____</strong>
+
+    <strong>J1</strong>    "finddelay(d_n, dm_filtfilt)*dt"                   "ms"     48.8
+    <strong>J2</strong>    "100*std(dm_filtfilt - d_n)/std(d_n)"              "%"     65.06
+    <strong>J3</strong>    "100*max(abs(dm_filtfilt - d_n))/max(abs(d_n))"    "%"     62.07
+    <strong>J4</strong>    "100*std(x1_n - x1_r)/std(x1_r)"                   "%"     14.34
+    <strong>J5</strong>    "100*std(x2_n - x2_r)/std(x2_r)"                   "%"     14.09
+    <strong>J6</strong>    "100*std(x3_n - x3_r)/std(x3_r)"                   "%"     14.07
+    <strong>J7</strong>    "100*mean((dm_filtfilt - d_r)^2)/mean(d_r^2)"      "%"     57.45
+
+
+vRTHS (tracking: gain 1.000, delay 24.4 ms, low-pass 87 Hz/0.71; specimen k = 6.800 kN/mm)
+  reference peak u_I 2.097 mm
+  conventional bounded: peak u_I^N 2.189 mm, J_N 18.0%, floors 6.1-6.5%
+  fixed        bounded: peak u_I^N 2.108 mm, J_N 1.7%, floors 0.6-0.6%
+All checks passed.

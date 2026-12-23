@@ -1,0 +1,128 @@
+function r = sp5_confirmed_timing(tg, model, hs, project_folder, duration, answer)
+%DUAL_RATE_TIMING_CHECK Execution time of the dual-rate model on the target, PASS or FAIL.
+% Called by main_ColumnSetup.m for the settings 'timing' and 'timing1'. The
+% HYDRAULIC SUPPLY MUST BE OFF: the command gain is 0, but the controller runs.
+% The frame receives the ground motion with a hinge strength of 0.05, so many
+% ends yield and the solver runs its longest call (elastic step and one
+% active-set iteration) again and again; the estimator runs without its network.
+% Limits on the largest execution time: 70 % of the period (base rate and
+% solver), 85 % (estimator, 8 samples). Also required: no overload or early
+% stop, all rates reported, solves of more than one period, no guard code.
+% TETInfo is read as in docs/MATLAB_MCP_TOOLING.md (R2020b).
+if nargin < 5, duration = 130; end
+assert(nargin == 6 && duration == 130 && strcmp(model,'model_ColumnSetup_dualrate'));
+assert(strcmpi(strtrim(answer), 'yes'), 'Timing check stopped.')
+period = [1 hs.dual_rate_period 8]/2048;
+limit = [0.70 0.70 0.85];
+name = {'base rate', 'solver', 'estimator'};
+
+assert(feature('getpid')==7228 && isConnected(tg) && ~isRunning(tg))
+assert(strcmp(hs.dual_rate_test,'timing1') && hs.dual_rate_elements==1 && evalin('base','size(hs_mr.K,1)==20'))
+assert(strcmp(get_param(model,'SimulationStatus'),'stopped') && strcmp(get_param([model '/columnSetup/Constant'],'Value'),'0'))
+assert(hs.command_gain==0 && any(strcmp(hs.dual_rate_test,{'timing','timing1'})) && evalin('base','robin_est.network==0'))
+assert(isequal(get_param(model,'ModelWorkspace').evalin('[controller_enable_switch.Value dd_pause_enable.Value osi_gain_enable_initial.Value smooth_stop_enable.Value zero_meas_enable.Value]'),[0 1 0 0 0]))
+assert(evalin('base','exist(''test8_logsout'',''var'')==1 && exist(''test8_result'',''var'')==1'))
+outdir=fullfile(project_folder,'.codex','verification','sp5_timing');
+progress=fullfile(outdir,[hs.dual_rate_test '_progress.csv']);
+fid=fopen(progress,'w'); fprintf(fid,'elapsed_s,peak_base_us,peak_solver_us,peak_estimator_us\n');fclose(fid);
+evalin('base', 'clear logsout')
+disp('Building timing application')
+slbuild(model);
+tg = loadModel(tg, model);
+before = height(list(tg.FileLog));
+disp(tg.ModelStatus.Application)
+assert(strcmp(tg.ModelStatus.Application,model))
+assert(strcmpi(tg.status,'loaded') && isempty(tg.ModelStatus.Error))
+disp('Loaded timing application')
+assert(getparam(tg, '', 'dd_pause_enable') == 1, 'Timing model must start paused.')
+start(tg, 'AutoImportFileLog', true, 'StopTime', duration);
+stopOnExit = onCleanup(@() stopIfRunning(tg));
+pause(5)
+setparam(tg, '', 'dd_pause_enable', 0);         % earthquake clock and frame run
+largest = zeros(1, 3);
+stopped = '';
+clock0 = tic;
+while toc(clock0) < duration - 5
+    pause(1)
+    if ~strcmpi(char(tg.status), 'running'), break, end
+    st = tg.ModelStatus;
+    largest = peakTimes(largest, st.TETInfo, period);
+    fid=fopen(progress,'a');fprintf(fid,'%.6f,%.4f,%.4f,%.4f\n',st.ExecTime,largest*1e6);fclose(fid);
+end
+stopIfRunning(tg)
+status = tg.ModelStatus;
+info = status.TETInfo;
+largest = peakTimes(largest, info, period);
+if ~isempty(status.Error)
+    stopped = char(string(status.Error));
+elseif status.ExecTime < duration - 1
+    stopped = sprintf('stopped at %.3f s', status.ExecTime);
+end
+disp(info)
+
+fprintf('Target state %s, elapsed %.4f s\n',char(tg.status),status.ExecTime);
+disp(status.Error)
+data = readLog(tg, before);
+save(fullfile(outdir,[hs.dual_rate_test '_data.mat']),'data','hs','status','largest','period','limit','-v7.3');
+trip = 0; long_solves = 0; seconds = 0;
+if ~isempty(data)
+    assert(size(data, 2) >= 33, 'The log has %d columns, expected 33 (dual-rate model).', size(data, 2))
+    trip = max(data(:, 31));
+    long_solves = nnz(diff([false; data(:, 32) > 1]) > 0);
+    seconds = size(data, 1)/2048;
+end
+r = timingVerdict(largest, period, limit, name, struct('stopped', stopped, 'trip', trip, ...
+    'long_solves', long_solves, 'seconds', seconds, 'duration', duration));
+r.elements = hs.dual_rate_elements;
+r.datenum = now;
+r.TETInfo = info;
+folder = fullfile(project_folder, 'saved_results', 'dual_rate');
+if ~isfolder(folder), mkdir(folder); end
+save(fullfile(folder, 'timing.mat'), 'r')
+save(fullfile(folder, ['timing_' datestr(now, 'yyyymmdd_HHMMSS') '.mat']), 'r')
+end
+
+function largest = peakTimes(largest, info, period)
+if numel(info) ~= numel(period), return, end
+[rates, order] = sort([info.Rate]);
+if all(abs(rates - period) < 1e-8)
+    largest = max(largest, [info(order).TETMax]);
+end
+end
+
+function stopIfRunning(tg)
+if strcmpi(char(tg.status), 'running'), stop(tg), end
+end
+
+function tg = loadModel(tg, model)
+% A load counts only when a parameter can be read (docs/MATLAB_MCP_TOOLING.md).
+for k = 1:3
+    try
+        load(tg, model);
+        pause(2)
+        getparam(tg, '', 'dd_pause_enable');
+        return
+    catch problem
+        fprintf('Load attempt %d failed: %s\n', k, problem.message)
+        pause(3)
+        tg = slrealtime;
+        if ~isConnected(tg), connect(tg), end
+    end
+end
+error('The model could not be loaded on the target.')
+end
+
+function data = readLog(tg, before)
+% The automatic import and a manual import compete: take the one that arrives.
+data = [];
+for k = 1:60
+    pause(1)
+    if evalin('base', 'exist(''logsout'', ''var'')'), break, end
+    runs = list(tg.FileLog);
+    if k > 20 && height(runs) > before, tg.FileLog.import(runs(end, :)); end
+end
+if evalin('base', 'exist(''logsout'', ''var'')')
+    logsout = evalin('base', 'logsout');
+    data = column_log_samples(logsout.FileLogSignals{1}.Values.Data);
+end
+end

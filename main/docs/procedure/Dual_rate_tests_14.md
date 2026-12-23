@@ -1,6 +1,6 @@
 # Dual-rate tests 14a to 14d, 16a, 16b, 17a and 17c (revision of 23 December 2026)
 
-**Status, 22 December, 18:25: 14d is done and valid. Next: section 2 again, then 14a, 14b, 14c, 16a, 17a, 16b, 17c, and tests 10 and 15.**
+**Lab status on 23 December 2026 at 14:00** — 14d is done and valid. The updated R2020b installation passed the 20-DOF `timing1` check and `dual_rate_go(7.5, 28)` returned GO for all eight tests. [Lab notes and captured data](sp5_timing/dual_rate/README.md) include the earlier 146-DOF overload. Next is 14a, subject to the current local checks in section 2 and the limits in section 3. No physical test ran during these checks.
 **The test lead released 16b on 23 December and added 17a and 17c. All three need a valid 16a and the MTS limits of section 3.**
 
 Review of the softened specimen, 23 December. The earlier simulations held a part of the specimen force over each 0.49 ms step, which acts as extra damping while the specimen
@@ -160,6 +160,7 @@ exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Checks and open points
+- 23 December, lab R2020b Update 8 after PR #11. Both offline checks passed. The reinstalled model built and ran for 130 s with the adaptive law and compensator. Speedgoat reported all three tasks. Peak times were 77.776, 19.860 and 7.853 microseconds at 2048, 512 and 256 Hz. The log had 34 columns, 67 extended intervals and guard code 0. The updated 146-DOF model remains untested on target.
 - 23 December, second gain rule of 16b and 17c, gamma = min(0.5, G/2), MATLAB R2026a: `check_dual_rate_tools` and `check_robin_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample (new `events_16b.mat`, 1.12 x SP5).
   A model built before this change runs the old rule: build it again and repeat the timing check.
 - 23 December, second review: a force or displacement signal that is not a finite number now stops the command (code 7). Before, the command became NaN without a guard code. The timing check counts only
@@ -169,18 +170,16 @@ model scaled to the identified stiffness.
 - 23 December, 17c, MATLAB R2026a: `check_dual_rate_tools` passed with the settings of 17c. The interface block is not changed.
 - 23 December, 17a and the release of 16b, MATLAB R2026a: `check_dual_rate_tools` passed, and `main_ColumnSetup` gave the right settings for 14b, 16a, 16b and 17a and refused 16b and 17a without the YES. The interface block is not changed by this.
 - 23 December, new compensator of 16b, MATLAB R2026a: `check_robin_tools` and `check_dual_rate_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample. The installer worked on a scratch copy of the lab model
-  (all lines connected, new rule in the interface block). Open: installation, build and timing check in R2020b.
+  (all lines connected, new rule in the interface block).
 - 23 December, tests 16a and the first design of 16b, MATLAB R2026a: `check_dual_rate_tools` passed. K_R and gamma equal those of the simulation at every sample, the blended filter within 1e-9 mm. The installer worked on a scratch
   copy of the lab model (all lines connected, 34 log columns), the blocks gave the replay within 1e-12 mm, and `main_ColumnSetup` gave the right settings for every test up to the connection to the target.
-  Open: installation and build in R2020b, and the timing check.
 - **The solver on the target reads the interface outputs one sample late.** With this delay the replay reproduces the command of 14d within 4e-11 mm, without it within
   0.03 mm. The desktop simulation of the model does not have the delay, and its cause in the R2020b build is not known. The effect is small: the ground motion leads by one
   sample (0.49 ms) and J_N rises by about 0.3 points in simulation. `replay_hs_robin.m` and `dual_rate_results.py` include it. The laboratory model is not changed.
 - `check_dual_rate_tools` passed on 22 December in MATLAB R2026a, also after the change to gain 1 and to the adaptive law of test 4 (K_R equal to that of the single-rate block): the laboratory code gives the u_N of the simulation code
   within 1e-11 mm for conventional and R-D coupling, and all six guard codes and the refusals work.
 - The installer worked on a scratch copy of today's lab model (31 log columns, 33 after the installation) in R2026a (all lines connected, original file unchanged), and the blocks gave the replay
-  within 1e-11 mm in a scratch model. In R2020b the model of test 14d was installed, built and run, with 20 degrees of freedom and without the adaptive law. Open:
-  the new installation with the law, the model of 146 degrees of freedom on the target, and the measured execution times (not pushed yet).
-- The form of `TETInfo` with three tasks. The timing check fails if it is not as expected.
+  within 1e-11 mm in a scratch model. In R2020b the model of test 14d was installed, built and run, with 20 degrees of freedom and without the adaptive law.
+- R2020b reported three entries in `TETInfo`. The timing check matches them by period and includes the final maxima after stop.
 - Expected execution time: solver at most 0.65 ms on the desktop (0.53 ms in today's run, 0.10 ms with one element per member). The largest measured ratio of target to desktop time
   (`OSI_tests/overloadin_test`) is 2.1, which gives 1.4 ms, 70 % of the period. The check with 4 elements can therefore fail.

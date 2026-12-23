@@ -1,0 +1,27 @@
+function pr11_offline(oldPath)
+oldRng = rng;
+restorePath = onCleanup(@()path(oldPath));
+restoreRng = onCleanup(@()rng(oldRng));
+root = pwd;
+out = fullfile(root,'.codex','verification','pr11');
+addpaths();
+rehash;
+log1 = evalc('robinCheck(root)');
+writeReport(fullfile(out,'robin.txt'),log1);
+assert(contains(log1,'All checks passed.'));
+log2 = evalc('dualCheck()');
+writeReport(fullfile(out,'dual.txt'),log2);
+assert(contains(log2,'All dual-rate checks passed.'));
+end
+function robinCheck(root)
+test_file_override = fullfile(root,'saved_results','tests','20261222','20261222_1711_sp5_test04_rd_adaptive.mat');
+assert(isfile(test_file_override));
+check_robin_tools;
+end
+function dualCheck()
+pr11_dual_checks;
+end
+function writeReport(name,txt)
+f=fopen(name,'w'); fprintf(f,'%s',txt); fclose(f);
+disp(txt);
+end

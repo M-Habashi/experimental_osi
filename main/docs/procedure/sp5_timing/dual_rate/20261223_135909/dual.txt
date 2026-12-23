@@ -1,0 +1,37 @@
+1 element(s) per member against the simulation code: 6.1e-12 mm conventional, 5.4e-12 mm Robin-Dirichlet
+4 element(s) per member against the simulation code: 1.1e-11 mm conventional, 6.5e-12 mm Robin-Dirichlet
+one sample per period: floors against step_HS_nonlinear (started one sample later) within 3.1e-14 m (peak 9.3e-03 m), every plastic rotation at the end within 1.7e-15 rad, ok = 1
+pause test: coarse steps are multiples of the period: 1; clock - state sample count = 0; dd constant over the pause: 1
+stiffness guard: no or a small estimate: ok = 1 and 1; above the limit: ok = -4, dd held after 15 samples
+Robin term: against the equivalent interface force 1.7e-12 mm (peak 1.91 mm), ok = 1
+against step_HS_robin, elastic frame: rms difference 0.0028 mm with the Robin term, 0.0033 mm without (rms 0.709 mm)
+guard codes [0 2 3 1], at the samples of the single-rate block: [6144 264 2048 133]
+solver failures: codes [4 5 6], dd held: [1 1 1]
+signal not finite: code 7, dd held in both models
+period iter. max periods | dd against single rate [mm]: max, rms | share of solves by coarse step | active-set iterations: max
+     2     1           8 |     0.026,  0.0014 (rms of dd 0.612)    | 0.998 0.002 0.000              | 3 (ok = 1)
+     4     1           8 |     0.055,  0.0037 (rms of dd 0.612)    | 0.997 0.003                    | 2 (ok = 1)
+     8     1           8 |     0.095,  0.0086 (rms of dd 0.612)    | 0.996 0.004                    | 2 (ok = 1)
+     2     2           8 |     0.018,  0.0013 (rms of dd 0.612)    | 1.000                          | 2 (ok = 1)
+     4     2           8 |     0.042,  0.0035 (rms of dd 0.612)    | 1.000                          | 2 (ok = 1)
+adaptive law: K_R 4.25 to 8.68 kN/mm, difference to the single-rate block 0.0e+00 N/m; u_N differs by 0.68 % RMS
+tests 16a, 16b: 8 updates of K_R, difference to the simulation 0.0e+00 N/m, gamma 0.0e+00, filter 5.4e-13 mm
+Dual-rate test timing: robin_source 0, hinge strength 0.05, 4 element(s) per member, period 4 samples
+k0 = 7.50 kN/mm (1.10 x SP5), m = 28.0 kg
+  tests 14a to 14d, 16a, 16b, 17a, 17c: GO
+base rate  largest   293.0 us, period   488.3 us,  60 % (limit 70 %): PASS
+solver     largest  1171.9 us, period  1953.1 us,  60 % (limit 70 %): PASS
+estimator  largest  2343.8 us, period  3906.3 us,  60 % (limit 85 %): PASS
+no overload or early stop : PASS
+log of 130 s of 130 s: PASS
+1 intervals with a coarse step longer than one period (at least 1 required): PASS
+guard code 0: PASS
+TIMING CHECK: PASS
+Dual-rate test 14b: robin_source 0, hinge strength 0.10, 1 element(s) per member, period 4 samples
+Dual-rate test 14d: robin_source -1, hinge strength 1.00, 1 element(s) per member, period 4 samples
+Dual-rate test 14a: robin_source 0, hinge strength 1.00, 1 element(s) per member, period 4 samples
+Dual-rate test 16a: robin_source 0, hinge strength 1.00, 1 element(s) per member, period 4 samples
+Dual-rate test 17a: robin_source 0, hinge strength 0.10, 1 element(s) per member, period 4 samples
+Dual-rate test 17c: robin_source 0, hinge strength 0.10, 1 element(s) per member, period 4 samples
+Dual-rate test 16b: robin_source 0, hinge strength 1.00, 1 element(s) per member, period 4 samples
+All dual-rate checks passed.

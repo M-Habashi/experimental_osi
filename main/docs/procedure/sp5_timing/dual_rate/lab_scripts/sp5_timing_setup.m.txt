@@ -1,0 +1,40 @@
+function sp5_timing_setup(oldPath,choice)
+restorePath = onCleanup(@()path(oldPath));
+assert(strcmp(version('-release'),'2020b') && feature('getpid')==7228);
+assert(any(strcmp(choice,{'timing','timing1'})));
+tg=evalin('base','tg');
+assert(isConnected(tg) && ~isRunning(tg));
+assert(strcmpi(tg.status,'stopped') || (strcmp(choice,'timing1') && strcmpi(tg.status,'targetError') && contains(tg.ModelStatus.Error,'overload','IgnoreCase',true)));
+rootDir=pwd;
+source=fileread('main_ColumnSetup.m');
+source=strrep(source,'fileparts(mfilename(''fullpath''))','pwd');
+init=extractBefore(extractAfter(source,'clear; close all'),'continue_prompt =');
+init=regexprep(init,'dual_rate_test = strtrim\(input.*?''s''\)\);','dual_rate_test = choice;');
+init=regexprep(init,'pid_override = input.*?pid_values.D\)\);','pid_override = [];');
+init=strrep(init,'Test Started','Timing setup');
+assert(~contains(init,'input('));
+eval(init);
+assert(strcmp(model,'model_ColumnSetup_dualrate') && strcmp(hs.dual_rate_test,choice));
+assert(hs.command_gain==0 && hs.dual_rate_period==4 && hs.hinge_strength==0.05 && robin_est.network==0);
+assert(hs_robin_source==-1 && hs_robin_enable==1 && hs_delay_cmd_n==0 && hs_delay_ref_n==0 && ~hs.feedforward);
+assert(strcmp(hs.earthquake_type,'el_centro') && hs.intensity_factor==0.25 && dt==1/2048);
+assert(bdIsLoaded(model) && strcmp(get_param(model,'SimulationStatus'),'stopped'));
+setup=extractBefore(extractAfter(source,'tg = connect_speedgoat_target;'),'if startsWith(dual_rate_test,');
+assert(~contains(setup,'dual_rate_timing_check'));
+eval(setup);
+mw=get_param(model,'ModelWorkspace');
+mw.evalin('dd_pause_enable.Value = 1; controller_enable_switch.Value = 0;');
+assert(isequal(mw.evalin('[controller_enable_switch.Value dd_pause_enable.Value osi_gain_enable_initial.Value smooth_stop_enable.Value zero_meas_enable.Value]'),[0 1 0 0 0]));
+assert(strcmp(get_param([model '/Signal Generation/signal_selector'],'Value'),'7'));
+assert(strcmp(get_param([model '/columnSetup/Constant'],'Value'),'0'));
+names=setdiff(who,{'source','rootDir','init','setup','mw','oldPath','restorePath','choice'});
+for ii=1:numel(names)
+    assignin('base',names{ii},eval(names{ii}));
+end
+open_system(model);
+set_param(model,'SimulationCommand','update');
+ph=get_param([model '/columnSetup/File Log'],'PortHandles');
+assert(get_param(ph.Inport,'Line')~=-1);
+assert(strcmp(get_param(model,'SimulationStatus'),'stopped') && ~strcmpi(tg.status,'running'));
+fprintf('Updated %s, %d DOF, %d elements/member, gain zero, paused, controller off, network disabled.\n',model,size(hs_mr.K,1),hs.dual_rate_elements);
+end

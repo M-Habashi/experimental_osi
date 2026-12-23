@@ -1,0 +1,2 @@
+k0 = 7.50 kN/mm (1.10 x SP5), m = 28.0 kg
+  tests 14a to 14d, 16a, 16b, 17a, 17c: GO
