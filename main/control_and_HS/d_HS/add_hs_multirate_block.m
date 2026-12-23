@@ -13,7 +13,7 @@ function add_hs_multirate_block(model_file, on_copy)
 %   block, for every coupling, and not a number while the estimator is not valid.
 %   The log gets three more columns: coarse step [periods], active-set iterations and
 %   compensator weight. 'Feedforward compensator' becomes feedforward_blend with this
-%   weight (test 16b; the weight is 0 in all other tests and the command passes unchanged).
+%   weight (tests 16b and 17c; the weight is 0 in all other tests and the command passes unchanged).
 % Parameters hs_mr, hs_robin, hs_comp, hs_ff_num and hs_ff_den come from main_ColumnSetup.m (prompt 'Dual-rate test').
 
 if nargin < 2, on_copy = false; end

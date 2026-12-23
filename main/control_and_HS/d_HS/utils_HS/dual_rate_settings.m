@@ -9,18 +9,19 @@ function hs = dual_rate_settings(hs, test, project_folder)
 %   16a: 14a with the event-triggered update of the Robin stiffness (K_event = 0.1)
 %   16b: 16a with the feedforward compensator, weight from the Robin stiffness (at most 0.5)
 %   17a: 14b with the event-triggered update of 16a (events of the frame and of the specimen)
-% Tests 14a, 14b, 16a, 16b and 17a use the adaptive law of test 4 (robin_source 0, robin_override of
+%   17c: 17a with the compensator of 16b (all three kinds of events, fixed periods of the estimator)
+% Tests 14a, 14b, 16a, 16b, 17a and 17c use the adaptive law of test 4 (robin_source 0, robin_override of
 % main_ColumnSetup.m: regularized affine fit of the nonlinear R-D paper). The network
 % in the estimator file is skipped: it takes 94 % of the 256 Hz period.
 % Every field that affects the loop is overwritten, so only the simulated
 % combinations can run. All tests need the files of today written by
 % dual_rate_go and dual_rate_timing_check, and use the mesh that passed.
-names = {'timing', 'timing1', '14a', '14b', '14c', '14d', '16a', '16b', '17a'};
+names = {'timing', 'timing1', '14a', '14b', '14c', '14d', '16a', '16b', '17a', '17c'};
 k = find(strcmp(test, names));
 assert(numel(k) == 1, 'Unknown dual-rate test ''%s''. Use one of: %s.', test, strjoin(names, ', '))
-source = [-1 -1 0 0 -1 -1 0 0 0];
-strength = [0.05 0.05 1 0.1 0.1 1 1 1 0.1];
-switched = k <= 2 || k == 8;                    % the timing check runs the compensator too
+source = [-1 -1 0 0 -1 -1 0 0 0 0];
+strength = [0.05 0.05 1 0.1 0.1 1 1 1 0.1 0.1];
+switched = any(k == [1 2 8 10]);                % the timing check runs the compensator too
 fixed = struct('earthquake_type', 'el_centro', 'intensity_factor', 0.25, ...
     'motion_end_s', Inf, 'time_scale_factor', 1, 'command_gain', 1, 'force_sign', 1, ...
     'structural_model', 'bilinear_hinges', 'robin_enable', 1, 'robin_pretest_file', '', ...
