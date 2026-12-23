@@ -28,12 +28,12 @@ more periods, and the next coarse step is longer.
 | 14b | Adaptive R-D, law of test 4 | 0 | 0.1 | Hinges yield, some solves take 2 periods. Shows that a coarse step can be extended during a test. About 20 of 18 500 solves are extended, so it is no evidence of the accuracy with frequent changes. |
 | 14c | Conventional | -1 | 0.1 | Baseline of 14b. |
 | 16a | Adaptive R-D, event-triggered update | 0 | 1 (as designed) | 14a, but the Robin stiffness takes the new estimate only when it differs by more than 10 %. The event comes from the specimen. The question is whether about 10 updates give the response of 14a, which has about 2600. |
-| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The weight of the compensator follows K_R, so an update of K_R changes the weight if K_R is above 1.19 k0 before or after it. |
+| 16b | As 16a, with the feedforward compensator | 0 | 1 (as designed) | The compensation gain gamma follows K_R, so an update of K_R changes gamma if K_R is above 1.19 k0 before or after it. |
 | 17a | Adaptive R-D, event-triggered update | 0 | 0.1 | 14b with the update rule of 16a. Events of the frame (longer solves) and of the specimen (updates of K_R) occur in the same test. |
-| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | Compensation together with events of the solver and of the specimen. In the simulations at 1.03 and 1.12 x SP5 the weight changes only once, 0.06 s after the start and before the ground motion. During the ground motion it changes at 1.25 x SP5 only. The periods of the estimator are fixed. |
+| 17c | As 17a, with the compensator of 16b | 0 | 0.1 | Compensation together with events of the solver and of the specimen. In the simulations at 1.03 and 1.12 x SP5 the compensation gain changes only once, 0.06 s after the start and before the ground motion. During the ground motion it changes at 1.25 x SP5 only. The periods of the estimator are fixed. |
 
 Events of the numerical substructure (14b, a solve that takes longer) and of the specimen (16a) are tested separately and together (17a). Tests 16b and 17c
-show the effect of the compensator. They show an event of the control architecture during the ground motion only if K_R exceeds 1.19 k0 there (check the weight in the log). The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
+show the effect of the compensator. They show an event of the control architecture during the ground motion only if K_R exceeds 1.19 k0 there (check the compensation gain in the log). The variable periods of the estimator and of the supervisor (17b, and 17c in the simulations of the report) are not in the real-time model.
 
 All use El Centro x 0.25, command gain 1 and no added delay. Only 16b and 17c use the compensator. The strength 0.1 is a test of the solver and not
 a property of the designed frame, which reaches 0.2 of the plastic moment only.
@@ -54,22 +54,22 @@ on the target it takes 3.68 of the 3.91 ms of the 256 Hz task (`SP5_tests_202612
   While gamma falls, the ramp keeps it above G by at most 0.08 for some milliseconds. Every history of gamma between 0 and 0.5 meets the condition below in the same cases, so this is covered.
 - Why G: for a fixed specimen stiffness, K_R and coarse step, every history of gamma between 0 and G is stable in 3431 of 3435 linear modes (five models, 0 to 10 ms of added delay). The other four are model B with 28 kg at 0.5 to 0.58 k0 and 4 to 6 ms.
   A specimen stiffness that varies at the same time is covered by simulation only: 107 runs, all decay (section 4).
-- Why 0.5: a weight of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3 at 1.03 to 1.25 x SP5. The largest values in the admitted range are 2.51 mm (1.0 x SP5, model B, 36 kg)
+- Why 0.5: a compensation gain of 1 gives smaller errors but moves the specimen to 3.2 mm. With 0.5 it stays at the 2.48 mm of test 3 at 1.03 to 1.25 x SP5. The largest values in the admitted range are 2.51 mm (1.0 x SP5, model B, 36 kg)
   and 2.65 mm with 4 ms of added delay. The latter is only 0.05 mm below the proposed limit of 2.7 mm, so that limit can stop a valid run on a slower actuator.
-- The first design of 16b (compensator of `sp5_flow_g1.mat`, weight switched at 0.9 and 1.1 k0) diverged in 2 of 75 runs and is removed from the code.
-- The command is amplified near 9 Hz (3.1 times at half weight). Look at the noise of `dc` and `dm` near 9 Hz first.
+- The first design of 16b (compensator of `sp5_flow_g1.mat`, compensation gain switched at 0.9 and 1.1 k0) diverged in 2 of 75 runs and is removed from the code.
+- The command is amplified near 9 Hz (3.1 times at gamma = 0.5). Look at the noise of `dc` and `dm` near 9 Hz first.
 
 ## 2. Preparation on the lab PC (R2020b, in this order)
 1. Pull `tao_remote` after the pull request with tests 16a, 16b, 17a and 17c is merged. `model_ColumnSetup_00.slx` is not changed by it. If the
    lab model was changed after the last commit, commit or copy it first.
 2. `check_robin_tools`, then `check_dual_rate_tools`. The last line must be "All dual-rate checks passed." (2 to 10 min).
-3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs, one new output and the weight rule of 16b and 17c), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
+3. **Delete `model_ColumnSetup_dualrate.slx` if it exists** (the interface block has two new inputs, one new output and the gain rule of 16b and 17c), then `add_hs_multirate_block`. It creates `model_ColumnSetup_dualrate.slx`, also when the estimator blocks are not installed
    yet, and stops with a message if the release, a block, or an earlier installation is not as expected. `model_ColumnSetup_00.slx`
    is not changed.
 4. Hydraulic supply OFF. Run `main_ColumnSetup`, answer `timing` at the prompt "Dual-rate test". The script builds, loads and
    runs the model for 130 s and prints PASS or FAIL. Answer `timing1` instead for the mesh of test 14d (one element per member, 20 degrees of freedom). Tests 14a to 14c, 16a, 16b, 17a and 17c use the mesh of
    the last check that passed. Only a passed `timing` shows that the frame of 146 degrees of freedom runs in real time. Stop the model before the hydraulic supply is switched on: the controller
-   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator with its weight rule. The check runs with the adaptive law and the compensator switched on (simulated: about 90 longer solves in 130 s). The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
+   integrates during this check. Time: build + 4 min. The check stops if the model was not installed again, and all dual-rate tests refuse a timing result from before 23 December, because the interface block now also has the event rule and the compensator with its gain rule. The check runs with the adaptive law and the compensator switched on (simulated: about 90 longer solves in 130 s). The check of 22 December, 15:13, does not replace this step: it ran the single-rate model
    `model_ColumnSetup_00`, without the 512 Hz solver.
 5. `dual_rate_go(7.5, 28)` (compares k0 and the mass with the simulated range; it does not prove stability and does not know the results of earlier tests): stiffness [kN/mm] and mass [kg] of test 1 by least squares (1.10 x SP5; mass 19 to 35 kg depending on the
    frequency band). It must print GO for all tests. Do not use the values printed by `pretest.py`.
@@ -106,7 +106,7 @@ Specimen of 1.03 to 1.12 x SP5, actuator models that agree with test 1, solver i
 peak u_m 1.28 to 1.34 mm and peak force 7.0 to 7.4 kN (1.57 to 1.67 kip) at 1.03 to 1.12 x SP5.
 17c: the same 107 cases, all decay. 7 to 13 updates of K_R, peak u_m 1.62 to 1.69 mm and peak force 7.7 to 8.3 kN (1.74 to 1.87 kip) at 1.03 to 1.12 x SP5.
 
-16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The weight falls below 0.5 only while K_R exceeds 1.19 k0. At 1.03 and 1.12 x SP5 its target changes once, 0.06 s after the start, and then stays at 0.5. At 1.25 x SP5 it also changes during the ground motion.
+16a: 7 to 11 updates of K_R in the simulation. 16b: 8 and 11 updates in the runs at 1.12 and 1.25 x SP5 (model A). The compensation gain falls below 0.5 only while K_R exceeds 1.19 k0. At 1.03 and 1.12 x SP5 its target changes once, 0.06 s after the start, and then stays at 0.5. At 1.25 x SP5 it also changes during the ground motion.
 16b: 107 runs with the corrected specimen force (`MTS_RTHS/trail17/weight_rule.py`), 0.9 to 1.25 x SP5, 18 to 36 kg, 0 to 10 ms of added delay. All decay. Peak u_m 2.55 to 2.58 mm at 0.9 x SP5, 2.46 to 2.48 mm at 1.03, 2.30 to 2.32 mm at 1.25.
 16a: 24 runs (`MTS_RTHS/trail17/event_tests_gain1.py`), 0.9 to 1.25 x SP5, 21, 28 and 35 kg, and with 2, 4 and 10 ms of added delay. All decayed, but these runs held the force over the step. For stability use the corrected runs at the top of this document. Largest gap 1.91 mm.
 Moving mass: the fits to test 1 give 18.8 to 35.1 kg, depending on the frequency band. More runs of tests 14a to 14c and 16a with 18 and 36 kg (1.03 x SP5) all decayed, and
@@ -151,7 +151,7 @@ stiffness falls below that value only for short times (tests 3, 4, 8 and 14d: at
 
 ## 7. Results
 On the analysis workstation, `results_analysis/dual_rate/dual_rate_results.py RECORD.mat --k0 6.99` (SP5 x 1.03, as for tests 3, 4 and 14d; 14a and 16a: `--single TEST4.mat`, 14d: `--single TEST3.mat --repeat TEST3.mat TEST10.mat`) writes the numbers (JSON) and the figure (PDF) for the multi-time-step report. It takes about 1.5 min per
-record. The coarse steps come from the log of the target. For 16a, 16b, 17a and 17c it also gives the updates of K_R, and for 16b and 17c the range of the weight and the changes of its target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
+record. The coarse steps come from the log of the target. For 16a, 16b, 17a and 17c it also gives the updates of K_R, and for 16b and 17c the range of the compensation gain and the changes of its target. If `replay agrees` is false, use neither u_N nor the yielded ends. Its
 output states for each test whether it stayed in the range of the common Lyapunov function (this function was found for gain 2, so the output is false for these tests), and the error of u_N
 in the regular steps, the extended coarse steps and the 0.1 s after each of them. A difference between 14d and 3 is a finding only if it
 exceeds that between tests 3 and 10. The reference is the SP5 connection
