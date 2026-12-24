@@ -26,7 +26,9 @@ hs.hinge_strength = 0.1;
 prm = struct('external_K', true, 'adapt_K', false, 'K_min', 0, 'K_max', 1e7, 'guard_mm', Inf, 'osc_mm', Inf, 'osc_share', 0.5);
 for elements = [1 4]
     mr = prepare_hs_multirate(hs, 1/2048, elements, 4, 4, 1, Inf);
-    [u1, ~, s1] = replay_hs_multirate(mr, ref.fm, 0, [], ref.dm, 0*ref.k_ext, prm);
+    [u1, pubs, s1, ~, ~, frames] = replay_hs_multirate(mr, ref.fm, 0, [], ref.dm, 0*ref.k_ext, prm);
+    p = frames(:, size(mr.K, 1)+1:end);           % plastic rotations of the hinge plot
+    assert(any(p(:)) && max(abs(p*mr.cp' - pubs(:, 3*mr.n_floor + 1))) < 1e-12)
     [u2, ~, s2] = replay_hs_multirate(mr, ref.fm, 0, [], ref.dm, ref.k_ext, prm);
     e = [max(abs(u1 - ref.un_conv)), max(abs(u2 - ref.un_rd))];
     fprintf('%d element(s) per member against the simulation code: %.1e mm conventional, %.1e mm Robin-Dirichlet\n', elements, e)

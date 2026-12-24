@@ -16,7 +16,8 @@ function out = replay_hs_robin(data, hs, prm)
 %         robin_params_of_result for older results).
 %   A dual-rate test (hs.dual_rate) replays replay_hs_multirate instead, with the
 %   frame of hs.fem; its floors are those of the last completed solve.
-%   out   d_n_mm (u_I^N), x_n_m and a_n (floors), K_R [N/m], effective_time.
+%   out   d_n_mm (u_I^N), x_n_m and a_n (floors), K_R [N/m], effective_time;
+%         dual-rate tests also hinges (hs_hinge_summary, with the plastic rotations).
 
 fm = data.fm(:);
 dm = data.dm(:);
@@ -54,13 +55,17 @@ if isfield(hs, 'dual_rate') && hs.dual_rate
         end
         clear robin_adaptive_stiffness
     end
-    [d_n, pubs, ~, ~, K_R] = replay_hs_multirate(mr, fm(1:n), k_hat, ...
+    [d_n, pubs, ~, ~, K_R, frames] = replay_hs_multirate(mr, fm(1:n), k_hat, ...
         pause_enable(1:n), dm(1:n), k_ext(1:n), prm, true);
+    effective_time = prm.dt*cumsum(pause_enable(1:n) == 0);
+    cfg = prepare_hs_nonlinear(hs, prm.dt, 'num', 0, hs.dual_rate_elements);
+    nd = size(cfg.K, 1);
+    hinges = hs_hinge_summary([], cfg, frames(:, 1:nd)', frames(:, nd+1:end)', ...
+        effective_time(1:hs.dual_rate_period:n)/hs.time_scale_factor);
     floors = repelem(pubs(:, 1:3*n_floor), hs.dual_rate_period, 1);
     out = struct('d_n_mm', d_n, 'x_n_m', floors(1:n, 1:n_floor), ...
         'a_n', floors(1:n, 2*n_floor + 1:3*n_floor), 'K_R', K_R, ...
-        'effective_time', prm.dt*cumsum(pause_enable(1:n) == 0), ...
-        'pause_enable', pause_enable(1:n));
+        'effective_time', effective_time, 'pause_enable', pause_enable(1:n), 'hinges', hinges);
     return
 end
 
