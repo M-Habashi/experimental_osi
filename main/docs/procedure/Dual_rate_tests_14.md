@@ -160,6 +160,12 @@ exceeds that between tests 3 and 10. The reference is the SP5 connection
 model scaled to the identified stiffness.
 
 ## 8. Checks and open points
+- 23 December, code review after the tests, MATLAB R2026a: both offline checks passed. No control setting changed.
+  - `compare_hs_response_to_reference` replayed the dual-rate tests with the linear single-rate frame. It now uses the frame and the periods of the record. For 14b, J1 changes from 52.2 to 49.3 ms and J3 from 79.5 to 70.7 %. The results of `dual_rate_results.py` are not affected.
+  - The single-rate R-D block also stops for an acceleration that is not a finite number, and the adaptive law leaves such samples out of the fit.
+  - `check_robin_tools` stops with an error if the record of an adaptive test is missing (set `test_file_override`). Before, it skipped the comparison and still reported that all checks passed.
+  - The runtime files changed, so build the model again and repeat the timing check before a new test.
+  - Open: the hinge plot of `compare_hs_response_to_reference` shows elastic demands on the test side, also for the yielding frame (14b, 14c, 17a, 17c). Do not use it for these tests.
 - 23 December, lab R2020b Update 8 after PR #11. Both offline checks passed. The reinstalled model built and ran for 130 s with the adaptive law and compensator. Speedgoat reported all three tasks. Peak times were 77.776, 19.860 and 7.853 microseconds at 2048, 512 and 256 Hz. The log had 34 columns, 67 extended intervals and guard code 0. The updated 146-DOF model remains untested on target.
 - 23 December, second gain rule of 16b and 17c, gamma = min(0.5, G/2), MATLAB R2026a: `check_dual_rate_tools` and `check_robin_tools` passed. K_R, gamma and the filtered command equal those of the simulation at every sample (new `events_16b.mat`, 1.12 x SP5).
   A model built before this change runs the old rule: build it again and repeat the timing check.

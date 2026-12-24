@@ -20,7 +20,8 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
   Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b, 17a, 17c: event-triggered update)
   compensator    16b and 17c: range of its weight during the motion and the number of changes of its target; the replayed weight must equal the log
   --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a and 16a: test 4, 14d: test 3). Both records start at the start of
-            the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
+            the ground motion. "original time axis" is the value of the 5 % criterion, since 23 December (after test 14a) without the first
+            and the last second. "with the edges" is the value used before. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
   --repeat  the same two values between two repeated single-rate tests (tests 3 and 10): the scatter that a difference has to exceed
 Needs MTS_RTHS (environment variable MTS_RTHS, default ~/Documents/MTS_RTHS), numpy, scipy, h5py, matplotlib."""
@@ -45,6 +46,7 @@ import transfer_system as TS  # noqa: E402
 
 RS, FS = HF.RS, 2048
 K_SP5 = 6.788                                                       # [kN/mm]
+EDGE = FS                                                           # samples left out at both ends of the comparison of two tests
 AFTER = round(.1 * FS)                                              # samples after an extended coarse step
 CERTIFIED = dict(coarse_steps=(4, 8, 12), K_R=(0., 1.1), k_t=(.28, 1.02))      # MTS_RTHS/trail16, gain 2, elastic frame: not valid for the tests at gain 1
 LEAD = TS.D['compensator']['b'], TS.D['compensator']['a']           # lead filter pl_sp4_codesign.mat
@@ -63,6 +65,8 @@ class DualRate:
         self.k = self.n = self.counting = 0
         self.kr = self.fsum = self.dd = self.fT = 0.
         self.T, self.busy, self.fault, self.solves = 0, None, 0, []
+        if period == 1:
+            self.fr.t = RS.DT                                       # the tests integrate the ground motion one sample ahead
         self.new, self.pub = (0, 0), (0, 0)                         # (coarse step [periods], iterations): last solve, published
 
     def step(self, um, fm):
@@ -141,8 +145,7 @@ def read(path):
         col = lambda a: np.asarray(a) if a.shape[0] > a.shape[1] else np.asarray(a).T
         d = {k: col(r[k])[:, 0] for k in ('dd', 'dc', 'dm', 'fm', 'dd_pause_enable_log')}
         d['log'] = col(r['robin_log'])
-        d['steps'] = col(r['dual_rate_log']) if 'dual_rate_log' in r and r['dual_rate_log'].shape[0] < 9e9 \
-            and 'MATLAB_empty' not in r['dual_rate_log'].attrs else None
+        d['steps'] = col(r['dual_rate_log']) if 'dual_rate_log' in r and 'MATLAB_empty' not in r['dual_rate_log'].attrs else None
         num = lambda k, default: float(np.asarray(r['hs'][k]).ravel()[0]) if k in r['hs'] else default
         d.update(strength=num('hinge_strength', 1.), period=int(num('dual_rate_period', 4)), source=int(num('robin_source', 0)),
                  intensity=num('intensity_factor', .25), gain=num('command_gain', 1.), dual=num('dual_rate', 0.) > 0)
@@ -194,16 +197,20 @@ def compare_events(logged, pub, period):
     return wrong[j], j
 
 
-def extended(steps, period):
-    """From the logged coarse step [periods] at every sample: masks of the extended coarse steps (from the state time to the publication
-    of the next solve) and of the AFTER samples behind each of them, and the number of extended solves"""
-    during, after = np.zeros((2, len(steps)), bool)
-    d = np.diff(np.r_[0, (steps > 1).astype(int), 0])
-    starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
-    for a, b in zip(starts, ends):
-        during[max(a - int(steps[a]) * period, 0):b] = True
-        after[b:b + AFTER] = True
-    return during, after & ~during, len(starts)
+def coarse_steps(solves, start, n, period):
+    """Integrated coarse step [samples] at every sample, the first sample of every extended one, and masks of the extended coarse steps
+    and of the other samples within AFTER behind them. A solve covers the samples between the state it starts from and its own state,
+    which it publishes later: the logged coarse step is not the integration interval."""
+    k, m, it = np.array(solves).T
+    ends = np.cumsum(m)
+    assert (ends == k - 1 - (np.maximum(it, 1) - 1) * period).all()
+    step, after = np.zeros(n, int), np.zeros(n, bool)
+    step[start:start + ends[-1]] = np.repeat(m, m)
+    starts = start + (ends - m)[m > period]
+    for a in starts:
+        after[a + step[a]:a + step[a] + AFTER] = True
+    during = step > period
+    return step, starts, during, after & ~during
 
 
 def single_rate(path):
@@ -215,13 +222,19 @@ def single_rate(path):
 
 
 def difference(u, k, v, n):
-    """RMS difference of ``u`` to ``v[k:k + n]`` [% of v]: on the original time axis, smallest for shifts of at most 4 samples, that shift"""
+    """RMS difference of ``u`` to ``v[k:k + n]`` [% of v] without EDGE samples at both ends: on the original time axis, smallest for shifts
+    of at most 4 samples, that shift; then with the edges, and without them below 20 Hz (response without the measurement noise)"""
     out = {}
+    size = lambda x, y: float(100 * np.linalg.norm(x - y) / np.linalg.norm(y))
+    full = size(u[:len(v) - k], v[k:k + n])
+    low = [sosfiltfilt(butter(4, 20, fs=FS, output='sos'), x)[EDGE:-EDGE] for x in (u[:len(v) - k], v[k:k + n])]
+    u, k, n = u[EDGE:-EDGE], k + EDGE, n - 2 * EDGE
     for j in range(-4, 5):
         x = v[k + j:][:n]
-        out[j] = float(100 * np.linalg.norm(u[:len(x)] - x) / np.linalg.norm(x))
+        out[j] = size(u[:len(x)], x)
     j = min(out, key=out.get)
-    return {'original time axis [%]': out[0], 'aligned [%]': out[j], 'shift [samples]': j}
+    return {'original time axis [%]': out[0], 'aligned [%]': out[j], 'shift [samples]': j,
+            'with the edges [%]': full, 'below 20 Hz [%]': size(*low)}
 
 
 def lag(a, b, most=200):
@@ -251,9 +264,10 @@ def analyse(path, k0_id=K_SP5, single=None, out=None, repeat=None):
     # events: the log of the target, checked against the replay
     logged = pub if d['steps'] is None else np.rint(d['steps'][:, :2]).astype(int)
     wrong, offset = compare_events(logged, pub, d['period'])
-    during, after, n_long = extended(logged[:, 0], d['period'])
-    if d['steps'] is not None and wrong == 0:                       # the log merges extended solves that follow each other
-        n_long = int((L[:, 1] > d['period']).sum())
+    _, _, during, after = coarse_steps(s.solves, start, len(un), d['period'])
+    n_long = int((L[:, 1] > d['period']).sum())
+    if wrong:                                                       # the log merges extended solves that follow each other
+        n_long = int((np.diff(np.r_[0, logged[:, 0] > 1]) == 1).sum())
     r['events'] = dict(source='replay (no log in the record)' if d['steps'] is None else 'log of the target', extended_solves=n_long,
                        largest_coarse_step_samples=int(logged[:, 0].max() * d['period']), most_iterations=int(logged[:, 1].max()),
                        coarse_steps_samples=[int(x) * d['period'] for x in np.unique(logged[logged[:, 0] > 0, 0])],

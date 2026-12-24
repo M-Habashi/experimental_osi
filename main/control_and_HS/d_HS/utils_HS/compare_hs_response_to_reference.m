@@ -77,7 +77,8 @@ hs = buildHsModel(fem, earthquake_type, intensity_factor, ...
 if isfield(data, 'hs') && isfield(data.hs, 'structural_model')
     hs.structural_model = data.hs.structural_model;
 end
-for name = {'robin_enable', 'robin_specimen_file', 'robin_override'}
+for name = {'robin_enable', 'robin_specimen_file', 'robin_override', ...
+        'hinge_strength', 'dual_rate', 'dual_rate_elements', 'dual_rate_period'}
     if isfield(data, 'hs') && isfield(data.hs, name{1})
         hs.(name{1}) = data.hs.(name{1});
     end
@@ -90,8 +91,12 @@ else
     replay = replay_hs_robin(data, hs, prm);
     [u_test, u_control_test_mm, effective_time, a_test] = deal(replay.x_n_m(1:n, :), ...
         replay.d_n_mm(1:n), replay.effective_time(1:n), replay.a_n(1:n, :));
-    hinges_test = elastic_hs_hinges(hs.fem.num, true, u_test, u_control_test_mm, ...
-        effective_time/hs.time_scale_factor);
+    if isfield(replay, 'hinges')                % dual-rate: the frame can yield
+        hinges_test = replay.hinges;
+    else
+        hinges_test = elastic_hs_hinges(hs.fem.num, true, u_test, u_control_test_mm, ...
+            effective_time/hs.time_scale_factor);
+    end
 end
 if is_hs_nonlinear(hs)
     [u_reference, u_control_reference, a_reference, hinges_reference] = fullReferenceAtEffectiveTime( ...
