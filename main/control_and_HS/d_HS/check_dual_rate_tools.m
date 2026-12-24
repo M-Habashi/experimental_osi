@@ -54,7 +54,7 @@ fprintf('adaptive law: K_R %.2f to %.2f kN/mm, difference to the single-rate blo
     min(K_1)/1e6, max(K_1)/1e6, max(abs(K_4 - K_1)), 100*norm(u_4 - u_1)/norm(u_1))
 assert(max(abs(K_4 - K_1)) < 1e-3 && min(K_1) < 0.9*max(K_1) && norm(u_4 - u_1) < 0.03*norm(u_1))
 
-%% Tests 16a and 16b against the simulation (MTS_RTHS/trail17/event_tests_gain1.py)
+%% Tests 16a and 16b against the simulation (MTS_RTHS/trail17/weight_rule.py reference)
 ev = load(fullfile(project_root, 'saved_results', 'dual_rate_reference', 'events_16b.mat'));
 law.K_event = 0.1;
 comp = struct('enable', 1, 'K0', 6788110.2354237965, 'weight', 0.5, 'ramp', 0.1);

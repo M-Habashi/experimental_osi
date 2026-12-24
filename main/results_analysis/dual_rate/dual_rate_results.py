@@ -20,7 +20,8 @@ the replay (u_N, yielded ends) are valid only then. Prints and saves (JSON, PDF)
   Robin updates  changes of the applied Robin stiffness, and of the estimate (16a, 16b, 17a, 17c: event-triggered update)
   compensator    16b and 17c: range of its weight during the motion and the number of changes of its target; the replayed weight must equal the log
   --single  RMS difference of u_N to a single-rate test with the same coupling [%] (14a and 16a: test 4, 14d: test 3). Both records start at the start of
-            the ground motion. "original time axis" is the value of the 5 % criterion. "aligned" is the smallest value for shifts of
+            the ground motion. "original time axis" is the value of the 5 % criterion, since 23 December (after test 14a) without the first
+            and the last second. "with the edges" is the value used before. "aligned" is the smallest value for shifts of
             at most 4 samples (1.95 ms), information only.
   --repeat  the same two values between two repeated single-rate tests (tests 3 and 10): the scatter that a difference has to exceed
 Needs MTS_RTHS (environment variable MTS_RTHS, default ~/Documents/MTS_RTHS), numpy, scipy, h5py, matplotlib."""
@@ -45,6 +46,7 @@ import transfer_system as TS  # noqa: E402
 
 RS, FS = HF.RS, 2048
 K_SP5 = 6.788                                                       # [kN/mm]
+EDGE = FS                                                           # samples left out at both ends of the comparison of two tests
 AFTER = round(.1 * FS)                                              # samples after an extended coarse step
 CERTIFIED = dict(coarse_steps=(4, 8, 12), K_R=(0., 1.1), k_t=(.28, 1.02))      # MTS_RTHS/trail16, gain 2, elastic frame: not valid for the tests at gain 1
 LEAD = TS.D['compensator']['b'], TS.D['compensator']['a']           # lead filter pl_sp4_codesign.mat
@@ -141,8 +143,7 @@ def read(path):
         col = lambda a: np.asarray(a) if a.shape[0] > a.shape[1] else np.asarray(a).T
         d = {k: col(r[k])[:, 0] for k in ('dd', 'dc', 'dm', 'fm', 'dd_pause_enable_log')}
         d['log'] = col(r['robin_log'])
-        d['steps'] = col(r['dual_rate_log']) if 'dual_rate_log' in r and r['dual_rate_log'].shape[0] < 9e9 \
-            and 'MATLAB_empty' not in r['dual_rate_log'].attrs else None
+        d['steps'] = col(r['dual_rate_log']) if 'dual_rate_log' in r and 'MATLAB_empty' not in r['dual_rate_log'].attrs else None
         num = lambda k, default: float(np.asarray(r['hs'][k]).ravel()[0]) if k in r['hs'] else default
         d.update(strength=num('hinge_strength', 1.), period=int(num('dual_rate_period', 4)), source=int(num('robin_source', 0)),
                  intensity=num('intensity_factor', .25), gain=num('command_gain', 1.), dual=num('dual_rate', 0.) > 0)
@@ -215,13 +216,19 @@ def single_rate(path):
 
 
 def difference(u, k, v, n):
-    """RMS difference of ``u`` to ``v[k:k + n]`` [% of v]: on the original time axis, smallest for shifts of at most 4 samples, that shift"""
+    """RMS difference of ``u`` to ``v[k:k + n]`` [% of v] without EDGE samples at both ends: on the original time axis, smallest for shifts
+    of at most 4 samples, that shift; then with the edges, and without them below 20 Hz (response without the measurement noise)"""
     out = {}
+    size = lambda x, y: float(100 * np.linalg.norm(x - y) / np.linalg.norm(y))
+    full = size(u[:len(v) - k], v[k:k + n])
+    low = [sosfiltfilt(butter(4, 20, fs=FS, output='sos'), x)[EDGE:-EDGE] for x in (u[:len(v) - k], v[k:k + n])]
+    u, k, n = u[EDGE:-EDGE], k + EDGE, n - 2 * EDGE
     for j in range(-4, 5):
         x = v[k + j:][:n]
-        out[j] = float(100 * np.linalg.norm(u[:len(x)] - x) / np.linalg.norm(x))
+        out[j] = size(u[:len(x)], x)
     j = min(out, key=out.get)
-    return {'original time axis [%]': out[0], 'aligned [%]': out[j], 'shift [samples]': j}
+    return {'original time axis [%]': out[0], 'aligned [%]': out[j], 'shift [samples]': j,
+            'with the edges [%]': full, 'below 20 Hz [%]': size(*low)}
 
 
 def lag(a, b, most=200):

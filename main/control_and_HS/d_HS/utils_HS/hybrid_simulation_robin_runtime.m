@@ -33,7 +33,7 @@ if isempty(rd_state)
     stale = 0;
 end
 
-if ~isfinite(fm + dm_m)
+if ~isfinite(fm + dm_m + am)
     if trip == 0, trip = 7; end
     state = rd_state;
     tripped = trip;

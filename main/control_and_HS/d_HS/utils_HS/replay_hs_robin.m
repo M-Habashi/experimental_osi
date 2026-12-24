@@ -41,8 +41,10 @@ n_floor = prm.n;
 n_dof = size(prm.K, 1);
 
 if isfield(hs, 'dual_rate') && hs.dual_rate
+    k_limit = prm.K_max;                          % largest admitted stiffness, as in main_ColumnSetup
+    if isfield(data, 'hs_comp'), k_limit = 1.5*data.hs_comp.K0; end
     mr = prepare_hs_multirate(hs, prm.dt, hs.dual_rate_elements, hs.dual_rate_period, ...
-        floor(16/hs.dual_rate_period), 1, prm.K_max);
+        floor(16/hs.dual_rate_period), 1, k_limit);
     k_hat = 1e6*data.robin_log(1:n, 1);
     k_hat(data.robin_log(1:n, 8) < 0.5) = NaN;
     if prm.adapt_K

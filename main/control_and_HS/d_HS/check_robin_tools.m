@@ -45,7 +45,7 @@ if isfile(test_file)
         struct('plot', false));
     disp(metric_table)
 else
-    fprintf('Recorded test not found (%s); replay check skipped.\n', test_file)
+    error('Recorded test not found (%s). Set test_file_override to an adaptive single-rate record.', test_file)
 end
 
 %% 3) Synthetic pretest and vRTHS

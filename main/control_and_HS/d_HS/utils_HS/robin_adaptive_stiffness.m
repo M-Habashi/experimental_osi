@@ -10,7 +10,7 @@ function [K_R, K_hat] = robin_adaptive_stiffness(fm, dm_m, am, m_hat, pause_enab
 %#codegen
 persistent s
 if isempty(s), s = step_HS_robin('state', prm); end
-if pause_enable == 0
+if pause_enable == 0 && isfinite(fm + dm_m + am)   % a nonfinite signal must not enter the fit
     [~, s] = step_HS_robin(fm, dm_m, 0, am, 0, m_hat, s, prm);
 end
 K_R = s.K_R;

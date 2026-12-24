@@ -77,7 +77,8 @@ hs = buildHsModel(fem, earthquake_type, intensity_factor, ...
 if isfield(data, 'hs') && isfield(data.hs, 'structural_model')
     hs.structural_model = data.hs.structural_model;
 end
-for name = {'robin_enable', 'robin_specimen_file', 'robin_override'}
+for name = {'robin_enable', 'robin_specimen_file', 'robin_override', ...
+        'hinge_strength', 'dual_rate', 'dual_rate_elements', 'dual_rate_period'}
     if isfield(data, 'hs') && isfield(data.hs, name{1})
         hs.(name{1}) = data.hs.(name{1});
     end
